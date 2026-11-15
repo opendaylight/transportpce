@@ -44,7 +44,7 @@ if [ -z "$LAUNCHER" ]; then
     if [ -d "allure-report" ]; then
         LAUNCHER="$LAUNCHER --alluredir=allure-report/"
     fi
-    LAUNCHER="$LAUNCHER -q"
+    LAUNCHER="$LAUNCHER -q -s"
 fi
 
 for script in $scriptlist; do
