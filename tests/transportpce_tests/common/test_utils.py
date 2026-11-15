@@ -224,7 +224,8 @@ def start_tpce():
         process = start_lighty()
     else:
         process = start_karaf()
-    if wait_until_log_contains(TPCE_LOG, [LIGHTY_OK_START_MSG, KARAF_OK_START_MSG], time_to_wait=100):
+    _startup_timeout = int(os.environ.get('TPCE_STARTUP_TIMEOUT', '300'))
+    if wait_until_log_contains(TPCE_LOG, [LIGHTY_OK_START_MSG, KARAF_OK_START_MSG], time_to_wait=_startup_timeout):
         print('OpenDaylight started !')
     else:
         print('OpenDaylight failed to start !')
@@ -285,10 +286,35 @@ def uninstall_karaf_feature(feature_name: str):
 
 def shutdown_process(process):
     if process is not None:
-        for child in psutil.Process(process.pid).children():
-            child.send_signal(signal.SIGINT)
-            child.wait()
-        process.send_signal(signal.SIGINT)
+        try:
+            parent = psutil.Process(process.pid)
+            for child in parent.children(recursive=True):
+                try:
+                    child.send_signal(signal.SIGTERM)
+                    child.wait(timeout=10)
+                except (psutil.NoSuchProcess, psutil.TimeoutExpired):
+                    pass
+            try:
+                parent.send_signal(signal.SIGTERM)
+                parent.wait(timeout=10)
+            except (psutil.NoSuchProcess, psutil.TimeoutExpired):
+                pass
+            if psutil.pid_exists(process.pid):
+                remaining_children = psutil.Process(process.pid).children(recursive=True)
+            else:
+                remaining_children = []
+            for child in remaining_children:
+                try:
+                    child.kill()
+                except psutil.NoSuchProcess:
+                    pass
+            if psutil.pid_exists(process.pid):
+                try:
+                    psutil.Process(process.pid).kill()
+                except psutil.NoSuchProcess:
+                    pass
+        except psutil.NoSuchProcess:
+            pass
 
 
 def copy_karaf_log(test_name: str):
