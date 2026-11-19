@@ -8,6 +8,7 @@
 package org.opendaylight.transportpce.tapisbi.rpcs;
 
 import com.google.common.util.concurrent.ListenableFuture;
+import java.util.concurrent.ExecutionException;
 import org.opendaylight.transportpce.tapisbi.renderer.TapiSbiRendererOperations;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceDelete;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceDeleteInput;
@@ -33,9 +34,16 @@ public class TapiSbiServiceDeleteImpl implements TapiSbiServiceDelete {
         String serviceName = input.getServiceName();
         LOG.info("Calling RPC service delete request {}", serviceName);
 
-        // TODO: Implement this RPC
+        TapiSbiServiceDeleteOutput output = null;
+        try {
+            output = this.tapiSbiRendererOperation.serviceDelete(input, null).get();
+        } catch (InterruptedException | ExecutionException e) {
+            LOG.error("RPC service delete failed !", e);
+            Thread.currentThread().interrupt();
+        }
+
         LOG.debug("TapiSbiServiceDelete invoked leveraging {}", tapiSbiRendererOperation.getClass());
 
-        return RpcResultBuilder.success(new TapiSbiServiceDeleteOutputBuilder().build()).buildFuture();
+        return RpcResultBuilder.success(new TapiSbiServiceDeleteOutputBuilder(output).build()).buildFuture();
     }
 }

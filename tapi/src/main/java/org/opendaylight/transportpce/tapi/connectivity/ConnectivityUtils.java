@@ -746,6 +746,9 @@ public final class ConnectivityUtils {
                                                     .networks.network.NodeKey(
                                                             NodeId.getDefaultInstance(tp.getTpNodeId())));
 
+                    if (networkNode == null) {
+                        continue;
+                    }
                     Node1 nodeAugmentation = networkNode.augmentation(Node1.class);
 
                     if (nodeAugmentation == null) {
@@ -1781,6 +1784,9 @@ public final class ConnectivityUtils {
                 LowerConnection conn2 = new LowerConnectionBuilder().setConnectionUuid(connection2.getUuid()).build();
                 xcLowerMap.put(conn2.key(), conn2);
             }
+        }
+        if (edgeRoadm1 == null || edgeRoadm2 == null || edgeRoadm1.isBlank() || edgeRoadm2.isBlank()) {
+            return new HashMap<>();
         }
         LOG.info("Create top connections between roadms {} - {}", edgeRoadm1, edgeRoadm2);
         String spcRdmAD1 = rdmAddDropTplist.stream().filter(adp -> adp.contains(edgeRoadm1)).findFirst().orElseThrow();
@@ -3279,7 +3285,7 @@ public final class ConnectivityUtils {
             }
         }
 
-        LOG.warn("Unable to determine OpenroadmNodeType for AtoZ service node: {}", serviceNodeId);
+        LOG.debug("Unable to determine OpenroadmNodeType for AtoZ service node: {}", serviceNodeId);
 
         return Optional.empty();
     }
@@ -3315,7 +3321,7 @@ public final class ConnectivityUtils {
             }
         }
 
-        LOG.warn("Unable to determine OpenroadmNodeType for ZtoA service node: {}", serviceNodeId);
+        LOG.debug("Unable to determine OpenroadmNodeType for ZtoA service node: {}", serviceNodeId);
 
         return Optional.empty();
     }
@@ -3351,6 +3357,12 @@ public final class ConnectivityUtils {
                         .networks.network.NodeKey(
                         NodeId.getDefaultInstance(tp.getTpNodeId())));
 
+        if (networkNode == null) {
+            // In some cases with cross-domain use-case, it can happen that a node of a pathdescription does not exist
+            // in the topolology whether it corresponds to a virtual node created in the graph or because it only exist
+            // as a node of the TAPI-SBI topology
+            return Optional.empty();
+        }
         //Supporting node
         Map<SupportingNodeKey, SupportingNode> supportingNodeKeySupportingNodeMap = networkNode.nonnullSupportingNode();
         SupportingNode supportingNode = supportingNodeKeySupportingNodeMap

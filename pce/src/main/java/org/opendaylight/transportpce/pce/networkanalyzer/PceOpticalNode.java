@@ -79,7 +79,7 @@ public class PceOpticalNode implements PceNode {
 
         if (deviceNodeId != null
                 && serviceType != null
-                && portMapping != null
+                && (portMapping != null || version.equals("TAPI"))
                 && node != null
                 && node.getNodeId() != null
                 && nodeType != null
@@ -465,7 +465,9 @@ public class PceOpticalNode implements PceNode {
     }
 
     public boolean isValid() {
-        if (node == null || nodeId == null || nodeType == null || this.getSupNetworkNodeId() == null
+        if (nodeId != null && nodeId.getValue().equals("TAPI-SBI-ABS-NODE")) {
+            valid = true;
+        } else if (node == null || nodeId == null || nodeType == null || this.getSupNetworkNodeId() == null
                 || this.getSupClliNodeId() == null || adminStates == null || state == null) {
             LOG.error("PceNode {},   nodeId {}  NodeType {} : one of parameters is not populated : nodeId, node type,"
                 + " supporting nodeId, admin state, operational state", deviceNodeId, nodeId, nodeType);
