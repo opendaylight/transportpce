@@ -99,7 +99,7 @@ public class PcePathDescription {
 
     public PceResult buildCompositeDescriptions() {
         LOG.info("In buildDescriptions: AtoZ =  {}", pathAtoZ);
-        Map<AToZKey,AToZ> atozMap = new HashMap<>();
+//        Map<AToZKey,AToZ> atozMap = new HashMap<>();
         if (pathAtoZmap == null || pathAtoZmap.isEmpty()) {
             rc.error("The Map of AtoZ path is empty.");
             LOG.error("In buildDescriptions: there is empty AtoZ path Map");
@@ -108,14 +108,14 @@ public class PcePathDescription {
         Map<AToZKey,AToZ> compositeAtoZmap = new HashMap<>();
         List<PceLink> compositePathAtoZ = new ArrayList<>();
         for (Map.Entry<Integer, List<PceLink>> entry : pathAtoZmap.entrySet()) {
-            buildAtoZ(atozMap, entry.getValue());
-            for (Map.Entry<AToZKey,AToZ> atozEntry : atozMap.entrySet()) {
-                compositeAtoZmap.put(atozEntry.getKey(), atozEntry.getValue());
-            }
+//            buildAtoZ(atozMap, entry.getValue());
+//            for (Map.Entry<AToZKey,AToZ> atozEntry : atozMap.entrySet()) {
+//                compositeAtoZmap.put(atozEntry.getKey(), atozEntry.getValue());
+//            }
             // TODO: See if we need to add TAPI-SBI-ABS node as a one of the HOP, or if it comes naturally as it the end
             // of 2 following interdomain links!
             compositePathAtoZ.addAll(entry.getValue());
-            atozMap.clear();
+//            atozMap.clear();
         }
         buildAtoZ(compositeAtoZmap, compositePathAtoZ);
         rc.setAtoZDirection(buildAtoZDirection(compositeAtoZmap).build());

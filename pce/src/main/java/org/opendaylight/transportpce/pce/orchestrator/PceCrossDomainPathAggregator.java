@@ -23,9 +23,11 @@ import org.opendaylight.transportpce.pce.graph.PceGraph.PathElement;
 import org.opendaylight.transportpce.pce.graph.PceGraph.SubGraphPath;
 import org.opendaylight.transportpce.pce.graph.PceGraphEdge;
 import org.opendaylight.transportpce.pce.networkanalyzer.PceLink;
+import org.opendaylight.transportpce.pce.networkanalyzer.PceNode;
 import org.opendaylight.transportpce.pce.networkanalyzer.PceResult;
 import org.opendaylight.transportpce.pce.networkanalyzer.PceTapiLink;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.or.network.augmentation.rev250902.TerminationPoint1;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.or.network.augmentation.rev250902.TerminationPoint2;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.path.computation.request.input.ServiceAEnd;
@@ -37,11 +39,16 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev26
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.aggregated.path.description.CdServicePathDescription;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.aggregated.path.description.CdServicePathDescriptionKey;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.node.types.rev210528.NodeIdType;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ConnectionType;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.sdnc.request.header.SdncRequestHeaderBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.RxDirection;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.RxDirectionKey;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirection;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirectionKey;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.port.Port;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.port.PortBuilder;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInput;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.DomainTypeEnum;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.CdServices;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.CdServicesBuilder;
@@ -51,9 +58,24 @@ import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdes
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.cd.services.SourceBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.cd.services.impairment.parameters.AToZImpairmentsBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.cd.services.impairment.parameters.ZToAImpairmentsBuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.AToZDirection;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.AToZDirectionBuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ZToADirection;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ZToADirectionBuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.atoz.direction.AToZ;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.atoz.direction.AToZBuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.atoz.direction.AToZKey;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ztoa.direction.ZToA;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ztoa.direction.ZToABuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ztoa.direction.ZToAKey;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.Resource;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.ResourceBuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.resource.resource.Node;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.resource.resource.NodeBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.PceMetric;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.service.endpoint.sp.RxDirectionBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.service.endpoint.sp.TxDirectionBuilder;
+import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226.NodeId;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.topology.rev180226.TpId;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.topology.rev180226.networks.network.node.TerminationPoint;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.common.rev221121.Uuid;
@@ -85,17 +107,22 @@ public final class PceCrossDomainPathAggregator {
     private Map<Integer, Map<Integer, ZToAImpairmentsBuilder>> openRoadmZtoASubPathImpairments = new HashMap<>();
     private Map<Integer, Map<Integer, AToZImpairmentsBuilder>> tapiAtoZSubPathImpairments = new HashMap<>();
     private Map<Integer, Map<Integer, ZToAImpairmentsBuilder>> tapiZtoASubPathImpairments = new HashMap<>();
+    private Map<Integer, Map<Integer, AToZDirection>> atoZPathDescription = new HashMap<>();
+    private Map<Integer, Map<Integer, ZToADirection>> ztoAPathDescription = new HashMap<>();
     private Map<Integer, Map<Integer, SubGraphPath>> subGraphPathMap = new HashMap<>();
     private List<Integer> prunedKorderList = new ArrayList<>();
     private AggregatedPathDescriptionBuilder aggPathDescription = new AggregatedPathDescriptionBuilder();
     private PathComputationRequestInput pcri = null;
     private OlsServiceCreateInputBuilder olssciBldr = null;
     private int kpathorderMax = 0;
+    private Map<Integer, ServiceCreateInput> servInputMap = new HashMap<>();
 
     private boolean isFirstStepHybrid = false;
     private boolean isSecondStepHybrid = false;
     private boolean isSecondStepSuccessfullyFinished = false;
+    private boolean tapiServiceSuccessfullyRendered = false;
     private boolean isSecondStepAborted = false;
+    private ConnectionType connectionType;
 
     private static final String SUFFIXSERVICENAME = "-SUBSERVICE-";
 
@@ -142,6 +169,7 @@ public final class PceCrossDomainPathAggregator {
             }
             korder++;
         }
+        this.kpathorderMax = intPrunedKorderList.size();
         if (prunedKorderList.size() == openRoadmAtoZSubPathImpairments.size()) {
             return;
         }
@@ -157,7 +185,7 @@ public final class PceCrossDomainPathAggregator {
         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         pathElementMap.entrySet().stream().filter(Imp -> intPrunedKorderList.contains(Imp.getKey()))
         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        kpathorderMax = openRoadmAtoZSubPathImpairments.size();
+        this.kpathorderMax = openRoadmAtoZSubPathImpairments.size();
         prunedKorderList.clear();
         prunedKorderList.addAll(intPrunedKorderList);
     }
@@ -169,11 +197,11 @@ public final class PceCrossDomainPathAggregator {
      * @param cu the catalog utility for impairment calculations
      * @return the result of the impairment check encapsulated in {@link PceResult}
      */
-    public PceResult checkE2EpathImpairments(int korder, CatalogUtils cu) {
+    public PceResult checkE2EpathImpairments(int korder, CatalogUtils cu, PceResult pceResult) {
         // When a path has been analyzed through checkPath in the TAPI PCE, we need to check E2E path consistency
         // and if the path is consistent return true; otherwise false, which makes Graph.calcPath iterate through next
         //path. Korder is used to retrieve the corresponding OpenROADM impairments in Maps.
-        PceResult pceResult = new PceResult();
+
         double margin = calculateE2Emargin(korder, cu);
         if (margin >= 0) {
             LOG.info("Path found spanning accross TapiDomain for path of Korder = {}", korder);
@@ -254,14 +282,18 @@ public final class PceCrossDomainPathAggregator {
             if (entryN == null || entryN.getValue() == null) {
                 continue;
             }
+            LOG.info("PCDPA DEBUG building CDS Container SubgraphPathMap({})= {}", korder, subGraphPathMap.get(korder));
             DomainTypeEnum domaintype;
-            AToZImpairmentsBuilder atozImpBldr = openRoadmAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>())
-                .get(entryN.getKey());
-            ZToAImpairmentsBuilder ztoaImpBldr = openRoadmZtoASubPathImpairments.getOrDefault(korder, new HashMap<>())
-                .get(entryN.getKey());
+            Map<Integer, AToZImpairmentsBuilder> atozImpBldrMap = openRoadmAtoZSubPathImpairments
+                .getOrDefault(korder, new HashMap<>());
+            Map<Integer, ZToAImpairmentsBuilder> ztoaImpBldrMap = openRoadmZtoASubPathImpairments
+                .getOrDefault(korder, new HashMap<>());
             SourceBuilder srcBldr = new SourceBuilder();
             DestinationBuilder dstBldr = new DestinationBuilder();
-            if (atozImpBldr != null && ztoaImpBldr != null) {
+            if (!atozImpBldrMap.isEmpty() && ! ztoaImpBldrMap.isEmpty()
+                    && atozImpBldrMap.get(entryN.getKey()) != null && ztoaImpBldrMap.get(entryN.getKey()) != null) {
+                LOG.info("PCDPA build CDS Container ORatozImpairmentBuilder ({})norder({})= {}",
+                    korder, entryN.getValue().norder(), atozImpBldrMap.get(entryN.getKey()).build());
                 domaintype = DomainTypeEnum.Openroadm;
                 srcBldr.setSrcNodeId(entryN.getValue().intermediateGraphPath().getStartVertex());
                 srcBldr.setSrcTpId(entryN.getValue().intermediateGraphPath().getEdgeList().iterator().next()
@@ -270,18 +302,20 @@ public final class PceCrossDomainPathAggregator {
                 dstBldr.setDestTpId(entryN.getValue().intermediateGraphPath().getEdgeList().get(
                     entryN.getValue().intermediateGraphPath().getEdgeList().size() - 1).link().getDestTP());
             } else {
-                if (tapiAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>()).get(entryN.getKey()) == null
-                    || tapiAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>())
-                    .get(entryN.getKey()) == null) {
+                if (tapiAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>()).isEmpty()
+                        || tapiZtoASubPathImpairments.getOrDefault(korder, new HashMap<>()).isEmpty()
+                        || tapiAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>()).get(entryN.getKey()) == null
+                        || tapiZtoASubPathImpairments.getOrDefault(korder, new HashMap<>()).get(entryN.getKey()) == null
+                ) {
+                    LOG.info("PCDPA build CDS Container Tapi-atozImpairmentBuilder ({})norder({})is empty or null",
+                        korder, entryN.getValue().norder());
                     return null;
                 }
-                if (tapiAtoZSubPathImpairments.get(korder).get(entryN.getKey()) == null) {
-                    return null;
-                }
-                atozImpBldr = tapiAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>()).get(entryN.getKey());
-                ztoaImpBldr = tapiZtoASubPathImpairments.getOrDefault(korder, new HashMap<>()).get(entryN.getKey());
+                atozImpBldrMap = tapiAtoZSubPathImpairments.getOrDefault(korder, new HashMap<>());
+                ztoaImpBldrMap = tapiZtoASubPathImpairments.getOrDefault(korder, new HashMap<>());
+                LOG.info("PCDPA build CDS Container Tapi-atozImpairmentBuilder ({})norder({})= {}",
+                    korder, entryN.getValue().norder(), atozImpBldrMap.get(entryN.getKey()).build());
                 domaintype = DomainTypeEnum.TapiSbi;
-                //List<PceGraphEdge> edges = entryN.getValue().edgeList();
                 List<PceGraphEdge> edges = entryN.getValue().intermediateGraphPath().getEdgeList();
                 if (!edges.isEmpty()) {
                     PceLink firstLink = edges.iterator().next().link();
@@ -309,8 +343,8 @@ public final class PceCrossDomainPathAggregator {
                 .setSource(srcBldr.build())
                 .setDestination(dstBldr.build())
                 .setImpairmentParameters(new ImpairmentParametersBuilder()
-                    .setAToZImpairments(atozImpBldr.build())
-                    .setZToAImpairments(ztoaImpBldr.build())
+                    .setAToZImpairments(atozImpBldrMap.get(entryN.getKey()).build())
+                    .setZToAImpairments(ztoaImpBldrMap.get(entryN.getKey()).build())
                     .build());
             cdServiceMap.put(new CdServicesKey(Uint8.valueOf(entryN.getKey())), cdsbldr.build());
         }
@@ -323,20 +357,20 @@ public final class PceCrossDomainPathAggregator {
      * - Impairment pruning consist in verifying accumulated degradations on the portion of the path that crosses
      *   OpenROADM domain for all K paths, and eliminate all of the Korder paths that exceed tolerated degradations.
      *
-     * @param pathelementMap the original map of path elements
      * @return the pruned map of path elements
      */
-    public Map<Integer, List<PathElement>> prunePathElementMap(Map<Integer, List<PathElement>> pathelementMap) {
+    public Map<Integer, List<PathElement>> prunePathElementMap() {
         // After pruneOpenROADMimpairments has been purging from the list of Path for which a path needs to be found
         // in TAPI domain, the path that are not good candidate need to be removed from the PathElemnt Map of PceGraph
         if (pathElementMap.size() == prunedKorderList.size()) {
-            return pathelementMap;
+            return pathElementMap;
         }
         LOG.info("In PCDPA remove {} invalid path (incompatible impairments on OpenROADM domain) from PathElementMap",
             pathElementMap.size() - prunedKorderList.size());
-        return pathelementMap.entrySet().stream()
+        pathElementMap.entrySet().stream()
             .filter(pathElt -> prunedKorderList.contains(pathElt.getKey()))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return pathElementMap;
     }
 
     /**
@@ -353,6 +387,9 @@ public final class PceCrossDomainPathAggregator {
             LOG.error("IN PCDPA, Map of SubgraphPath is null or empty");
             return null;
         }
+        LOG.info("PCDPA.buildPCRCInput, SubgraphPathMap of korder {} has size of {} with following domains {}",
+            korder, subGraphPathMap.get(korder).size(),
+            subGraphPathMap.get(korder).entrySet().stream().map(entry -> entry.getValue().domainType()).toList());
         Map<Integer, SubGraphPath> tapiSubgraphPathMap = subGraphPathMap.get(korder).entrySet()
             .stream().filter(entry -> entry.getValue().domainType().equals(DomainTypeEnum.TapiSbi))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -360,13 +397,23 @@ public final class PceCrossDomainPathAggregator {
             LOG.error("IN PCDPA, Detection of Different TAPI subdomains interconnected: unsupported Feature");
             return null;
         }
-        String firstTpId = "";
-        String lastTpId = "";
-        SubGraphPath subGraphPath = tapiSubgraphPathMap.get(0);
-        if (subGraphPath == null || subGraphPath.edgeList() == null || subGraphPath.edgeList().isEmpty()) {
-            LOG.error("CD-DEBUG:In PCDPA, subGraphPath doesn't include any path for TAPI domain or has empty EdgeList");
+        if (tapiSubgraphPathMap.isEmpty()) {
+            LOG.error("IN PCDPA, No TAPI subdomains found");
             return null;
         }
+        SubGraphPath subGraphPath = tapiSubgraphPathMap.entrySet().iterator().next().getValue();
+        LOG.info("PCDPA.buildPCRInput, Tapi SubgraphPathMap of korder {} = {}", korder, subGraphPath);
+        if (subGraphPath == null || subGraphPath.edgeList() == null) {
+            LOG.error("CD-DEBUG:In PCDPA, subGraphPath doesn't include any path for TAPI domain");
+            return null;
+        }
+        if (subGraphPath.edgeList().isEmpty() && (subGraphPath.precedingEdge() == null
+                || subGraphPath.succeedingEdge() == null)) {
+            LOG.error("CD-DEBUG:In PCDPA, subGraphPath TAPI domain has empty EdgeList & no preceding/succeeding Edge");
+            return null;
+        }
+        String firstTpId = "";
+        String lastTpId = "";
         if (subGraphPath.precedingEdge() == null) {
             firstTpId = subGraphPath.edgeList().get(0).link().getSourceTP();
         } else {
@@ -388,18 +435,16 @@ public final class PceCrossDomainPathAggregator {
                 firstTpId);
             return null;
         }
-        String nodeAid = tp.augmentation(TerminationPoint1.class).getSupportingNodeUuid();
-        String intermediateNodeAid = nodeAid.substring(2, nodeAid.length());
-        if (getUuidFromInput(intermediateNodeAid).getValue().equals(intermediateNodeAid)) {
-            // For request exercised through Tapi, the provided NodeId in the ServiceAend is a Uuid that has been
-            // modified adding "aa" at the begining to fit with OR NodeIdType pattern : will use the initial Uuid
-            // as the Node Id. Otherwise use as is.
-            nodeAid = intermediateNodeAid;
-        }
+
+        String aclli = tp.augmentation(TerminationPoint1.class).getSupportingNodeUuid();
+        String nodeAid = tp.augmentation(TerminationPoint2.class).getSupportingNodeName();
+        String tpAuuid = UUID.nameUUIDFromBytes(firstTpId.getBytes(StandardCharsets.UTF_8)).toString();
+
         ServiceAEndBuilder serviceAEndBldr = new ServiceAEndBuilder(pcri.getServiceAEnd());
+        serviceAEndBldr.setClli(aclli);
         serviceAEndBldr.setNodeId(nodeAid);
-        serviceAEndBldr.setTxDirection(new TxDirectionBuilder().setLogicalConnectionPoint(firstTpId).build());
-        serviceAEndBldr.setRxDirection(new RxDirectionBuilder().setLogicalConnectionPoint(firstTpId).build());
+        serviceAEndBldr.setTxDirection(new TxDirectionBuilder().setLogicalConnectionPoint(tpAuuid).build());
+        serviceAEndBldr.setRxDirection(new RxDirectionBuilder().setLogicalConnectionPoint(tpAuuid).build());
 
         tp = PceCrossDomainOrchestrator.getInstance(null, null, null)
             .getTapiSbiNodeTPinORTopology(new TpId(lastTpId), StringConstants.OPENROADM_TOPOLOGY);
@@ -408,18 +453,17 @@ public final class PceCrossDomainPathAggregator {
                 lastTpId);
             return null;
         }
-        String nodeZid = tp.augmentation(TerminationPoint1.class).getSupportingNodeUuid();
-        String intermediateNodeZid = nodeZid.substring(2, nodeZid.length());
-        if (getUuidFromInput(intermediateNodeZid).getValue().equals(intermediateNodeZid)) {
-            // For request exercised through Tapi, the provided NodeId in the ServiceAend is a Uuid that has been
-            // modified adding "aa" at the begining to fit with OR NodeIdType pattern : will use the initial Uuid
-            // as the Node Id. Otherwise use as is.
-            nodeZid = intermediateNodeZid;
-        }
+
+        String zclli = tp.augmentation(TerminationPoint1.class).getSupportingNodeUuid();
+        String nodeZid = tp.augmentation(TerminationPoint2.class).getSupportingNodeName();
+        String tpZuuid = UUID.nameUUIDFromBytes(lastTpId.getBytes(StandardCharsets.UTF_8)).toString();
+
         ServiceZEndBuilder serviceZEndBldr = new ServiceZEndBuilder(pcri.getServiceZEnd());
+        //serviceZEndBldr.setNodeId(nodeZid);
+        serviceZEndBldr.setClli(zclli);
         serviceZEndBldr.setNodeId(nodeZid);
-        serviceZEndBldr.setTxDirection(new TxDirectionBuilder().setLogicalConnectionPoint(lastTpId).build());
-        serviceZEndBldr.setRxDirection(new RxDirectionBuilder().setLogicalConnectionPoint(lastTpId).build());
+        serviceZEndBldr.setTxDirection(new TxDirectionBuilder().setLogicalConnectionPoint(tpZuuid).build());
+        serviceZEndBldr.setRxDirection(new RxDirectionBuilder().setLogicalConnectionPoint(tpZuuid).build());
 
         String serviceName = getUuidFromInput(
             pcri.getServiceName() + SUFFIXSERVICENAME + norder).getValue();
@@ -437,7 +481,7 @@ public final class PceCrossDomainPathAggregator {
             .setServiceAEnd(serviceAEndBldr.build())
             .setServiceZEnd(serviceZEndBldr.build())
             .build();
-
+        LOG.info("End of PCDPA.buildPCRInput, succesfully built PCRI = {}", secondStepPcri);
 
         return secondStepPcri;
     }
@@ -492,6 +536,8 @@ public final class PceCrossDomainPathAggregator {
                 case OR:
                     for (Map.Entry<Integer, AToZImpairmentsBuilder> entryN :
                         openRoadmAtoZSubPathImpairments.get(kpathOrder).entrySet()) {
+                        LOG.info("Check Impairments OR for k = {}, Subpath impairments = {}",
+                            kpathOrder, openRoadmAtoZSubPathImpairments.get(kpathOrder));
                         if (entryN.getValue() != null && entryN.getValue().getAccumulatedCd() != null) {
                             introducedCd += entryN.getValue().getAccumulatedCd().doubleValue();
                         }
@@ -565,6 +611,9 @@ public final class PceCrossDomainPathAggregator {
             }
         }
         // All OpenROADM sub-paths have been scanned, check whether impairments already exceed tolerable level
+        LOG.info("CheckImpairments OR for k = {}, dir {}; Opmode = {}; CD = {}; PMD2 = {}; PDL2 = {}; ONSRlin = {};",
+            kpathOrder, direction, operationalMode, introducedCd, Math.sqrt(introducedPmd2),
+            Math.sqrt(introducedPdl2), onsrLin);
         if (operationalMode.isBlank()) {
             return -1.0;
         }
@@ -596,7 +645,7 @@ public final class PceCrossDomainPathAggregator {
 
     /**
      * Builds a OLS Service Create input Builder from the path computation request input.
-     * Uses the PathComputationRequestInput is used to exercise the Path computation in the second step of Cross-domain
+     * Uses the PathComputationRequestInput used to exercise the Path computation in the second step of Cross-domain
      * hybrid path computation.
      *
      * @param pcrinput The PathComputationRequestInput used to exercise the Path computation in the second step of
@@ -606,6 +655,7 @@ public final class PceCrossDomainPathAggregator {
     public OlsServiceCreateInputBuilder buildOlsServiceCreateInputBldr(PathComputationRequestInput pcrinput) {
         ServiceAEnd servAend = pcrinput.getServiceAEnd();
         if (servAend == null) {
+            LOG.error("PCDPA, build serviceCreateInput, serviceAend null");
             return null;
         }
         var txdirBldr = new org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530
@@ -620,6 +670,9 @@ public final class PceCrossDomainPathAggregator {
         txMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr.build());
         Map<RxDirectionKey,RxDirection> rxMap = new HashMap<>();
         rxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr.build());
+        String nodeAid = servAend.getNodeId().contains("PHOTONIC_MEDIA")
+            ? servAend.getNodeId().substring(0, servAend.getNodeId().length() - 15)
+            : servAend.getNodeId();
 
         var servAendBldr = new org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910
             .second.step.hybrid.pc.result.ols.service.create.input.ServiceAEndBuilder()
@@ -633,11 +686,12 @@ public final class PceCrossDomainPathAggregator {
             .setOtuServiceRate(servAend.getOtuServiceRate())
             .setOtherServiceFormatAndRate(servAend.getOtherServiceFormatAndRate())
             .setClli(servAend.getClli())
-            .setNodeId(new NodeIdType(servAend.getNodeId()));
-        LOG.debug("PCDPA, build serviceCreateInput, serviceAend = {}", servAendBldr);
+            .setNodeId(new NodeIdType(nodeAid));
+        LOG.info("PCDPA, build serviceCreateInput, serviceAend = {}", servAendBldr.build());
 
         ServiceZEnd servZend = pcrinput.getServiceZEnd();
         if (servZend == null) {
+            LOG.error("PCDPA, build serviceCreateInput, serviceAend null");
             return null;
         }
         txdirBldr
@@ -645,11 +699,14 @@ public final class PceCrossDomainPathAggregator {
             .setPort(servZend.getTxDirection().getPort());
         rxdirBldr
             .setIndex(Uint8.ZERO)
-            .setPort(servAend.getRxDirection().getPort());
+            .setPort(servZend.getRxDirection().getPort());
         txMap = new HashMap<>();
         txMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr.build());
         rxMap = new HashMap<>();
         rxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr.build());
+        String nodeZid = servZend.getNodeId().contains("PHOTONIC_MEDIA")
+                ? servZend.getNodeId().substring(0, servZend.getNodeId().length() - 15)
+                : servZend.getNodeId();
         var servZendBldr = new org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910
             .second.step.hybrid.pc.result.ols.service.create.input.ServiceZEndBuilder()
             .setSourceRxTpId(pcri.getServiceZEnd().getRxDirection().getLogicalConnectionPoint())
@@ -662,10 +719,8 @@ public final class PceCrossDomainPathAggregator {
             .setOtuServiceRate(servZend.getOtuServiceRate())
             .setOtherServiceFormatAndRate(servZend.getOtherServiceFormatAndRate())
             .setClli(servZend.getClli())
-            .setNodeId(new NodeIdType(servZend.getNodeId()))
-            .setTxDirection(txMap)
-            .setRxDirection(rxMap);
-        LOG.debug("PCDPA, build serviceCreateInput, serviceZend = {}", servZendBldr);
+            .setNodeId(new NodeIdType(nodeZid));
+        LOG.info("PCDPA, build serviceCreateInput, serviceZend = {}", servZendBldr.build());
 
         OlsServiceCreateInputBuilder olsSciBldr = new OlsServiceCreateInputBuilder()
             .setCustomer(pcrinput.getCustomerName())
@@ -678,6 +733,326 @@ public final class PceCrossDomainPathAggregator {
 
         this.olssciBldr = olsSciBldr;
         return olsSciBldr;
+    }
+
+    /**
+     * Builds a Map(Integer, ServiceInput) from initial PathComputationRequestInput and the SubGraphPathMap.
+     * The Map is used to store the sub-service of Cross-domain Service into the DataStore.
+     * SubGraphPathMap contains information on sub-services including their intermediate GraphPath.
+     *
+     * @param korder the path order index
+     * @param pcrinput is the initial PathComputationRequestInput
+     * @return a Map of ServiceCreateInput or null if construction fails
+     */
+    public Map<Integer, ServiceCreateInput> buildServiceInputMap(int korder, PathComputationRequestInput pcrinput) {
+        if (subGraphPathMap.get(korder) == null || subGraphPathMap.get(korder).isEmpty()) {
+            LOG.error("IN PCDPA, Map of SubgraphPath is null or empty");
+            return null;
+        }
+        Map<Integer, SubGraphPath> orSubgraphPathMap = subGraphPathMap.get(korder).entrySet()
+            .stream().filter(entry -> entry.getValue().domainType().equals(DomainTypeEnum.Openroadm))
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        if (orSubgraphPathMap.isEmpty()) {
+            LOG.error("IN PCDPA, No OpenRoadm subdomains found");
+            return null;
+        }
+        ServiceAEnd servAend = pcrinput.getServiceAEnd();
+        if (servAend == null) {
+            LOG.error("PCDPA, buildServiceCreateInput, serviceAend null");
+            return null;
+        }
+        ServiceZEnd servZend = pcrinput.getServiceZEnd();
+        if (servZend == null) {
+            LOG.error("PCDPA, buildServiceCreateInput, serviceAend null");
+            return null;
+        }
+        var txdirBldr = new org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530
+            .service.endpoint.TxDirectionBuilder()
+            .setIndex(Uint8.ZERO);
+        var rxdirBldr = new org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530
+            .service.endpoint.RxDirectionBuilder()
+            .setIndex(Uint8.ZERO);
+        int npathorder = 0;
+        int domainNumber = subGraphPathMap.size();
+        Map<Integer, ServiceCreateInput> inputMap = new HashMap<>();
+        // for (Map.Entry<Integer, SubGraphPath> sgpEntry : orSubgraphPathMap.entrySet()) {
+        for (Map.Entry<Integer, SubGraphPath> sgpEntry : subGraphPathMap.get(korder).entrySet()) {
+
+            SubGraphPath subGraphPath = sgpEntry.getValue();
+            if (subGraphPath == null || subGraphPath.edgeList() == null) {
+                LOG.error("CD-DEBUG:In PCDPA, subGraphPath doesn't include any path for OR domain");
+                return null;
+            }
+            if (subGraphPath.edgeList().isEmpty() && (subGraphPath.precedingEdge() == null
+                    || subGraphPath.succeedingEdge() == null)) {
+                LOG.error("CD-DEBUG:PCDPA, for 1 OR domain SGP has empty EdgeList & no preceding/succeeding Edge");
+                return null;
+            }
+            String firstTpId = "";
+            String firstNodeId = "";
+            String firstClliId = "";
+            Map<TxDirectionKey,TxDirection> atxMap = new HashMap<>();
+            Map<RxDirectionKey,RxDirection> arxMap = new HashMap<>();
+            firstTpId = subGraphPath.edgeList().get(0).link().getSourceTP();
+            firstNodeId = subGraphPath.edgeList().get(0).link().getSourceId();
+            firstClliId = subGraphPath.edgeList().get(0).link().getsourceCLLI();
+            if (subGraphPath.precedingEdge() == null) {
+//                firstTpId = subGraphPath.edgeList().get(0).link().getSourceTP();
+//                firstNodeId = subGraphPath.edgeList().get(0).link().getSourceId();
+//                firstClliId = subGraphPath.edgeList().get(0).link().getsourceCLLI();
+                atxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr
+                    .setPort(servAend.getTxDirection().getPort() != null
+                        ? servAend.getTxDirection().getPort()
+                        : new PortBuilder().setPortName(servAend.getTxDirection().getLogicalConnectionPoint()).build())
+                    .build());
+                arxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr
+                    .setPort(servAend.getRxDirection().getPort() != null
+                        ? servAend.getRxDirection().getPort()
+                        : new PortBuilder().setPortName(servAend.getRxDirection().getLogicalConnectionPoint()).build())
+                    .build());
+            } else {
+//                firstTpId = subGraphPath.precedingEdge().link().getDestTP();
+//                firstNodeId = subGraphPath.precedingEdge().link().getDestId();
+//                firstClliId = subGraphPath.precedingEdge().link().getdestCLLI();
+                atxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr.setPort(new PortBuilder()
+                        .setPortName(firstTpId)
+                        .setPortDeviceName(firstNodeId)
+                        .build())
+                    .build());
+                arxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr.setPort(new PortBuilder()
+                        .setPortName(firstTpId)
+                        .setPortDeviceName(firstNodeId)
+                        .build())
+                    .build());
+            }
+            String lastTpId = "";
+            String lastNodeId = "";
+            String lastClliId = "";
+            Map<TxDirectionKey,TxDirection> ztxMap = new HashMap<>();
+            Map<RxDirectionKey,RxDirection> zrxMap = new HashMap<>();
+            lastTpId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestTP();
+            lastNodeId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestId();
+            lastClliId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getdestCLLI();
+            if (subGraphPath.succeedingEdge() == null) {
+//                lastTpId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestTP();
+//                lastNodeId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestId();
+//                lastClliId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getdestCLLI();
+                ztxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr
+                    .setPort(servZend.getTxDirection().getPort() != null
+                        ? servZend.getTxDirection().getPort()
+                        : new PortBuilder().setPortName(servZend.getTxDirection().getLogicalConnectionPoint()).build())
+                    .build());
+                zrxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr
+                    .setPort(servZend.getRxDirection().getPort() != null
+                        ? servZend.getRxDirection().getPort()
+                        : new PortBuilder().setPortName(servZend.getRxDirection().getLogicalConnectionPoint()).build())
+                    .build());
+            } else {
+//                lastTpId = subGraphPath.succeedingEdge().link().getSourceTP();
+//                lastNodeId = subGraphPath.succeedingEdge().link().getSourceId();
+//                lastClliId = subGraphPath.succeedingEdge().link().getsourceCLLI();
+                ztxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr.setPort(new PortBuilder()
+                        .setPortName(lastTpId)
+                        .setPortDeviceName(lastNodeId)
+                        .build())
+                    .build());
+                zrxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr.setPort(new PortBuilder()
+                        .setPortName(lastTpId)
+                        .setPortDeviceName(lastNodeId)
+                        .build())
+                    .build());
+            }
+            if (firstTpId == null || lastTpId == null) {
+                LOG.error("In PCDPA, fail to find TpIds of OR Path's ends for sub-path n = {} of korder {}",
+                    npathorder, korder);
+                return null;
+            }
+            var servAendBldr = new org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530
+                    .service.create.input.ServiceAEndBuilder()
+                .setClli(firstClliId)
+                .setNodeId(new NodeIdType(firstNodeId))
+                .setTxDirection(atxMap)
+                .setRxDirection(arxMap)
+                .setServiceFormat(servAend.getServiceFormat())
+                .setServiceRate(servAend.getServiceRate())
+                .setOduServiceRate(servAend.getOduServiceRate())
+                .setOtuServiceRate(servAend.getOtuServiceRate())
+                .setOtherServiceFormatAndRate(servAend.getOtherServiceFormatAndRate());
+            var servZendBldr = new org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530
+                    .service.create.input.ServiceZEndBuilder()
+                .setClli(lastClliId)
+                .setNodeId(new NodeIdType(lastNodeId))
+                .setTxDirection(ztxMap)
+                .setRxDirection(zrxMap)
+                .setServiceFormat(servAend.getServiceFormat())
+                .setServiceRate(servAend.getServiceRate())
+                .setOduServiceRate(servAend.getOduServiceRate())
+                .setOtuServiceRate(servAend.getOtuServiceRate())
+                .setOtherServiceFormatAndRate(servAend.getOtherServiceFormatAndRate());
+
+            String serviceName = pcrinput.getServiceName() + SUFFIXSERVICENAME + subGraphPath.cdServiceOrder();
+
+            ServiceCreateInput input = new ServiceCreateInputBuilder()
+                .setServiceName(serviceName)
+                .setCustomer(pcrinput.getCustomerName())
+                .setRoutingMetric(pcrinput.getRoutingMetric())
+                .setSdncRequestHeader(new SdncRequestHeaderBuilder()
+                    .setRequestId(pcrinput.getServiceHandlerHeader().getRequestId()).build())
+                .setServiceAEnd(servAendBldr.build())
+                .setServiceZEnd(servZendBldr.build())
+                .setConnectionType((npathorder > 0 && npathorder < domainNumber - 1)
+                    ? ConnectionType.RoadmLine
+                    : this.connectionType)
+                .setHardConstraints(null)
+                .build();
+
+            inputMap.put(subGraphPath.cdServiceOrder(), input);
+
+        }
+        setInputMap(inputMap);
+        return inputMap;
+    }
+
+    /**
+     * Transcript in AToZDirection nodeIds resulting from dis-aggregation to nodeIds of the initial topology nodes.
+     * As in the TAPI domain, path computation is performed on dis-aggregated ROADM nodes, final path description needs
+     * to point to topological nodes rather than dis-aggregated nodes which only have a signification in the PCE graph.
+     * Virtual TpIds created (CTP/CPs) remains as they are even if they do not exist in topology
+     *
+     * @param atoz the AToZDirection as computed by the PCE
+     * @param allpcenodes is map of PceNode that is used to retrieve initial node Ids/Uuids
+     * @return a AToZDirection where node Ids have been corrected to comply with nodes in the TAPI topology
+     */
+    public AToZDirection transcriptAToZPathDescription(AToZDirection atoz, Map<NodeId, PceNode> allpcenodes) {
+        LOG.info("Call PCDPA.transcriptAtoZ, the convert nodeIds ");
+        Map<AToZKey, AToZ> atoZMap = new HashMap<>();
+        List<String> nodeList = new ArrayList<>();
+        for (Map.Entry<AToZKey, AToZ> entry : atoz.getAToZ().entrySet()) {
+            atoZMap.put(entry.getKey(), entry.getValue());
+            String newnodeId = "";
+            if (entry.getValue().getResource() != null && entry.getValue().getResource().getResource() != null) {
+                if (entry.getValue().getResource().getResource() instanceof Node) {
+                    Node node = (Node) entry.getValue().getResource().getResource();
+                    if (allpcenodes.get(new NodeId(node.getNodeId())) != null
+                            && allpcenodes.get(new NodeId(node.getNodeId())).getParentNodeUuid() != null) {
+                        newnodeId = allpcenodes.get(new NodeId(node.getNodeId())).getParentNodeUuid().getValue();
+                    } else if (allpcenodes.get(new NodeId(node.getNodeId())) != null
+                            && allpcenodes.get(new NodeId(node.getNodeId())).getSupNetworkNodeId() != null) {
+                        newnodeId = getUuidFromInput(
+                            allpcenodes.get(new NodeId(node.getNodeId())).getSupNetworkNodeId()).getValue();
+                    } else {
+                        newnodeId = node.getNodeId();
+                    }
+                    node = new NodeBuilder().setNodeId(newnodeId).build();
+                    Resource resource = new ResourceBuilder().setResource(node).build();
+                    AToZ az = new AToZBuilder().setId(newnodeId).withKey(entry.getKey()).setResource(resource).build();
+                    atoZMap.put(az.key(), az);
+                    nodeList.add(newnodeId);
+                } else if (entry.getValue().getResource().getResource() instanceof org.opendaylight.yang.gen.v1.http
+                            .org.transportpce.b.c._interface.pathdescription.rev260422
+                        .pce.resource.resource.resource.TerminationPoint) {
+                    var tpoint = (org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription
+                            .rev260422.pce.resource.resource.resource.TerminationPoint)
+                        entry.getValue().getResource().getResource();
+                    if (allpcenodes.get(new NodeId(tpoint.getTpNodeId())) != null
+                            && allpcenodes.get(new NodeId(tpoint.getTpNodeId()))
+                            .getParentNodeUuid() != null) {
+                        newnodeId = allpcenodes.get(new NodeId(tpoint.getTpNodeId())).getParentNodeUuid().getValue();
+                    } else if (allpcenodes.get(new NodeId(tpoint.getTpNodeId())) != null
+                            && allpcenodes.get(new NodeId(tpoint.getTpNodeId())).getSupNetworkNodeId() != null) {
+                        newnodeId = getUuidFromInput(
+                            allpcenodes.get(new NodeId(tpoint.getTpNodeId())).getSupNetworkNodeId()).getValue();
+                    } else {
+                        newnodeId = tpoint.getTpNodeId();
+                    }
+                    var newtpoint = new org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface
+                            .pathdescription.rev260422.pce.resource.resource.resource.TerminationPointBuilder()
+                        .setTpNodeId(newnodeId)
+                        .setTpId(tpoint.getTpId()).build();
+                    Resource resource = new ResourceBuilder().setResource(newtpoint).build();
+                    AToZ az = new AToZBuilder().setId(tpoint.getTpId()).withKey(entry.getKey())
+                        .setResource(resource).build();
+                    atoZMap.put(az.key(), az);
+                    nodeList.add(newnodeId);
+                } else {
+                    atoZMap.put(entry.getKey(), entry.getValue());
+                }
+
+            }
+        }
+        LOG.info("In PCDPA.transcriptAtoZ, the converted nodeIds are : {}", nodeList);
+        return new AToZDirectionBuilder(atoz).setAToZ(atoZMap).build();
+    }
+
+    /**
+     * Transcript in ZToADirection nodeIds resulting from dis-aggregation to nodeIds of the initial topology nodes.
+     * As in the TAPI domain, path computation is performed on dis-aggregated ROADM nodes, final path description needs
+     * to point to topological nodes rather than dis-aggregated nodes which only have a signification in the PCE graph.
+     * Virtual TpIds created (CTP/CPs) remains as they are even if they do not exist in topology
+     *
+     * @param ztoa the ZToADirection as computed by the PCE
+     * @param allpcenodes is map of PceNode that is used to retrieve initial node Ids/Uuids
+     * @return a AToZDirection where node Ids have been corrected to comply with nodes in the TAPI topology
+     */
+    public ZToADirection transcriptZToAPathDescription(ZToADirection ztoa, Map<NodeId, PceNode> allpcenodes) {
+        LOG.info("Call PCDPA.transcriptAtoZ, the convert nodeIds ");
+        Map<ZToAKey, ZToA> ztoAMap = new HashMap<>();
+        List<String> nodeList = new ArrayList<>();
+        for (Map.Entry<ZToAKey, ZToA> entry : ztoa.getZToA().entrySet()) {
+            //ztoAMap.put(entry.getKey(), entry.getValue());
+            String newnodeId = "";
+            if (entry.getValue().getResource() != null && entry.getValue().getResource().getResource() != null) {
+                if (entry.getValue().getResource().getResource() instanceof Node) {
+                    Node node = (Node) entry.getValue().getResource().getResource();
+                    if (allpcenodes.get(new NodeId(node.getNodeId())) != null
+                            && allpcenodes.get(new NodeId(node.getNodeId())).getParentNodeUuid() != null) {
+                        newnodeId = allpcenodes.get(new NodeId(node.getNodeId())).getParentNodeUuid().getValue();
+                    } else if (allpcenodes.get(new NodeId(node.getNodeId())) != null
+                            && allpcenodes.get(new NodeId(node.getNodeId())).getSupNetworkNodeId() != null) {
+                        newnodeId = getUuidFromInput(
+                            allpcenodes.get(new NodeId(node.getNodeId())).getSupNetworkNodeId()).getValue();
+                    } else {
+                        newnodeId = node.getNodeId();
+                    }
+                    node = new NodeBuilder().setNodeId(newnodeId).build();
+                    Resource resource = new ResourceBuilder().setResource(node).build();
+                    ZToA za = new ZToABuilder().setId(newnodeId).withKey(entry.getKey()).setResource(resource).build();
+                    ztoAMap.put(za.key(), za);
+                    nodeList.add(newnodeId);
+                } else if (entry.getValue().getResource().getResource() instanceof org.opendaylight.yang.gen.v1.http
+                        .org.transportpce.b.c._interface.pathdescription.rev260422
+                        .pce.resource.resource.resource.TerminationPoint) {
+                    var tpoint = (org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription
+                            .rev260422.pce.resource.resource.resource.TerminationPoint)
+                        entry.getValue().getResource().getResource();
+                    if (allpcenodes.get(new NodeId(tpoint.getTpNodeId())) != null
+                            && allpcenodes.get(new NodeId(tpoint.getTpNodeId()))
+                            .getParentNodeUuid() != null) {
+                        newnodeId = allpcenodes.get(new NodeId(tpoint.getTpNodeId())).getParentNodeUuid().getValue();
+                    } else if (allpcenodes.get(new NodeId(tpoint.getTpNodeId())) != null
+                            && allpcenodes.get(new NodeId(tpoint.getTpNodeId())).getSupNetworkNodeId() != null) {
+                        newnodeId = getUuidFromInput(
+                            allpcenodes.get(new NodeId(tpoint.getTpNodeId())).getSupNetworkNodeId()).getValue();
+                    } else {
+                        newnodeId = tpoint.getTpNodeId();
+                    }
+                    var newtpoint = new org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface
+                            .pathdescription.rev260422.pce.resource.resource.resource.TerminationPointBuilder()
+                        .setTpNodeId(newnodeId)
+                        .setTpId(tpoint.getTpId()).build();
+                    Resource resource = new ResourceBuilder().setResource(newtpoint).build();
+                    ZToA za = new ZToABuilder().setId(tpoint.getTpId()).withKey(entry.getKey())
+                        .setResource(resource).build();
+                    ztoAMap.put(za.key(), za);
+                    nodeList.add(newnodeId);
+                } else {
+                    ztoAMap.put(entry.getKey(), entry.getValue());
+                }
+
+            }
+        }
+        LOG.info("In PCDPA.transcriptZtoA, the converted nodeIds are : {}", nodeList);
+        return new ZToADirectionBuilder(ztoa).setZToA(ztoAMap).build();
     }
 
     public void setPcri(PathComputationRequestInput pcri) {
@@ -698,6 +1073,14 @@ public final class PceCrossDomainPathAggregator {
         this.openRoadmZtoASubPathImpairments.putAll(orZtoASubPathImp);
     }
 
+    public void setZtoAPathDescription(Map<Integer, Map<Integer, ZToADirection>> ztoaSubPathDesc) {
+        this.ztoAPathDescription.putAll(ztoaSubPathDesc);
+    }
+
+    public void setAtoZPathDescription(Map<Integer, Map<Integer, AToZDirection>> atozSubPathDesc) {
+        this.atoZPathDescription.putAll(atozSubPathDesc);
+    }
+
     public void setTapiAtoZSubPathImpairments(
         Map<Integer, Map<Integer, AToZImpairmentsBuilder>> tapiAtoZSubPathImp) {
         this.tapiAtoZSubPathImpairments.putAll(tapiAtoZSubPathImp);
@@ -707,6 +1090,15 @@ public final class PceCrossDomainPathAggregator {
         Map<Integer, Map<Integer, ZToAImpairmentsBuilder>> tapiZtoASubPathImp) {
         this.tapiZtoASubPathImpairments.putAll(tapiZtoASubPathImp);
     }
+
+    public Map<Integer, Map<Integer, ZToADirection>> getZtoAPathDescription() {
+        return this.ztoAPathDescription;
+    }
+
+    public Map<Integer, Map<Integer, AToZDirection>> getAtoZPathDescription() {
+        return this.atoZPathDescription;
+    }
+
 
     public Map<Integer, Map<Integer, AToZImpairmentsBuilder>> getAtoZSubPathImpairments() {
         return this.openRoadmAtoZSubPathImpairments;
@@ -740,12 +1132,28 @@ public final class PceCrossDomainPathAggregator {
         return this.isSecondStepHybrid;
     }
 
+    public void setInputMap(Map<Integer, ServiceCreateInput> inputMap) {
+        this.servInputMap = inputMap;
+    }
+
+    public Map<Integer, ServiceCreateInput> getInputMap() {
+        return this.servInputMap;
+    }
+
     public void setIsSecondStepHybrid(boolean is2ndStepHybrid) {
         this.isSecondStepHybrid = is2ndStepHybrid;
     }
 
     public boolean getIsSecondStepSuccessfullyFinished() {
         return this.isSecondStepSuccessfullyFinished;
+    }
+
+    public void setConnectionType(ConnectionType connType) {
+        this.connectionType = connType;
+    }
+
+    public ConnectionType getConnectionType() {
+        return this.connectionType;
     }
 
     public void setIsSecondStepSuccessfullyFinished(boolean is2ndStepSuccess) {
@@ -758,6 +1166,14 @@ public final class PceCrossDomainPathAggregator {
 
     public void setSecondStepPCtoAborted(boolean isaborted) {
         this.isSecondStepAborted = isaborted;
+    }
+
+    public boolean getIsTapiServiceSuccessfullyRendered() {
+        return this.tapiServiceSuccessfullyRendered;
+    }
+
+    public void setIsTapiServiceSuccessfullyRendered(boolean isTapiServRendered) {
+        this.tapiServiceSuccessfullyRendered = isTapiServRendered;
     }
 
     /**
@@ -800,7 +1216,7 @@ public final class PceCrossDomainPathAggregator {
     public void addSubGraphPathToMap(int korder, int norder, SubGraphPath subGraphPath) {
         // Adds a Subgrapth to SubGraphMaps according to its indexes k and n
         Map<Integer, SubGraphPath> msubGraphPath = this.subGraphPathMap.get(korder);
-        if (msubGraphPath == null) {
+        if (msubGraphPath == null || msubGraphPath.isEmpty()) {
             msubGraphPath = new HashMap<>();
         }
         msubGraphPath.put(norder, subGraphPath);
@@ -814,10 +1230,16 @@ public final class PceCrossDomainPathAggregator {
      * @param cdspMap the MapCdServicePathDescription to be added to this.aggPathDescription.
      */
     public void addCdServiceMapToAggregatedPath(Map<CdServicePathDescriptionKey, CdServicePathDescription> cdspMap) {
-        Map<CdServicePathDescriptionKey, CdServicePathDescription> initialCdspMap = aggPathDescription
-            .getCdServicePathDescription();
-        initialCdspMap.putAll(cdspMap);
-        aggPathDescription.setCdServicePathDescription(initialCdspMap);
+        if (aggPathDescription.getCdServicePathDescription() == null) {
+            Map<CdServicePathDescriptionKey, CdServicePathDescription> initialCdspMap = new HashMap<>();
+            initialCdspMap.putAll(cdspMap);
+            aggPathDescription.setCdServicePathDescription(initialCdspMap);
+        } else {
+            Map<CdServicePathDescriptionKey, CdServicePathDescription> initialCdspMap = aggPathDescription
+                .getCdServicePathDescription();
+            initialCdspMap.putAll(cdspMap);
+            aggPathDescription.setCdServicePathDescription(initialCdspMap);
+        }
     }
 
 
