@@ -21,6 +21,7 @@ import org.opendaylight.mdsal.common.api.LogicalDatastoreType;
 import org.opendaylight.transportpce.common.ResponseCodes;
 import org.opendaylight.transportpce.common.network.NetworkTransactionService;
 import org.opendaylight.transportpce.pce.service.PathComputationService;
+import org.opendaylight.transportpce.pce.service.PathComputationServiceImpl;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestOutput;
@@ -70,6 +71,9 @@ public final class PceCrossDomainOrchestrator {
     private NetworkTransactionService networkTransactionService;
     private static ServiceRpcResultSh notification;
     private static int kpathOrder;
+    private boolean pceLaunchedFromPcdo = false;
+    private static int numberOfPathEltOfSuccessfullPC = 0;
+    private static PathComputationRequestInput initialPcri = null;
     private static final ListeningExecutorService EXECUTOR = MoreExecutors
         .listeningDecorator(Executors.newFixedThreadPool(5));
 
@@ -112,7 +116,7 @@ public final class PceCrossDomainOrchestrator {
      */
     public static PathComputationRequestOutput performPCE(
         PathComputationRequestInput pathComputationRequestInput, String initialRequestId, String customerName,
-        BitSet spectrumConstraint, PathComputationService pcs, NotificationPublishService nps) {
+        BitSet spectrumConstraint, PathComputationService pcs, NotificationPublishService nps, Integer npathOrder) {
         LOG.info(PceCrossDomainOrchestrator.PERFORMING_PCE_CROSS_DOMAIN_MSG + "for K path order = {}",
             PceCrossDomainOrchestrator.kpathOrder);
         if (validateParams(pathComputationRequestInput.getServiceName(), initialRequestId)) {
@@ -126,7 +130,8 @@ public final class PceCrossDomainOrchestrator {
                 spectrumConstraint,
                 PceCrossDomainOrchestrator.kpathOrder,
                 pcs,
-                nps
+                nps,
+                npathOrder
                 );
         } else {
             return returnTapiPCRFailed();
@@ -156,7 +161,8 @@ public final class PceCrossDomainOrchestrator {
         BitSet spectrumConstraint,
         int kpathorder,
         PathComputationService pcs,
-        NotificationPublishService nps
+        NotificationPublishService nps,
+        Integer npathOrder
     ) {
 
         LOG.info("Calling path computation for the TAPI Domain in Cross-Domain Hybrid path computation.");
@@ -170,10 +176,12 @@ public final class PceCrossDomainOrchestrator {
         } catch (InterruptedException e) {
             LOG.info(NOTIFICATION_OFFER_REJECTED_MSG, e);
         }
+        createPceRequestInput(pathComputationRequestInput, initialRequestId, customerName, spectrumConstraint);
+        pcs.setNpathOrder(npathOrder);
+        PathComputationServiceImpl.setIsSecondStepHybrid(true);
         FutureCallback<PathComputationRequestOutput> pceCallback = PceCrossDomainOrchestrator
             .getInstance(null, null, null).new Pcro2ndStepCallback(
                 servPathNotifType, pathComputationRequestInput.getServiceName(), kpathorder);
-        createPceRequestInput(pathComputationRequestInput, initialRequestId, customerName, spectrumConstraint);
         ListenableFuture<PathComputationRequestOutput> pce = pcs.pathComputationRequest(pathComputationRequestInput);
         Futures.addCallback(pce, pceCallback, EXECUTOR);
 
@@ -302,6 +310,10 @@ public final class PceCrossDomainOrchestrator {
         return ((value != null) && (!value.isBlank()));
     }
 
+    public static void setNumberOfPathEltOfSuccessfullPC(int pathEltNumber) {
+        PceCrossDomainOrchestrator.numberOfPathEltOfSuccessfullPC = pathEltNumber;
+    }
+
     public PathComputationService getPathComputationService() {
         return this.pathComputationService;
     }
@@ -317,6 +329,23 @@ public final class PceCrossDomainOrchestrator {
     public static void setKpathOrder(int kpathorder) {
         PceCrossDomainOrchestrator.kpathOrder = kpathorder;
     }
+
+    public void setPceLaunchedFromPcdo(boolean isLaunched) {
+        this.pceLaunchedFromPcdo = isLaunched;
+    }
+
+    public boolean getPceLaunchedFromPcdo() {
+        return this.pceLaunchedFromPcdo;
+    }
+
+    public static void setInitialPcri(PathComputationRequestInput iniPcri) {
+        PceCrossDomainOrchestrator.initialPcri = iniPcri;
+    }
+
+    public static PathComputationRequestInput getInitialPcri() {
+        return PceCrossDomainOrchestrator.initialPcri;
+    }
+
 
     /**
      * Internal record representing an endpoint with node ID, UUID, and topology UUIDs.
@@ -368,6 +397,32 @@ public final class PceCrossDomainOrchestrator {
                  */
 
                 PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
+                pcdpa.buildServiceInputMap(kpathOrder, initialPcri);
+                pcdpa.setIsSecondStepSuccessfullyFinished(true);
+                // Temporized until AggregatedPtahDescription is built
+                long timer = 0;
+                long macroTimer = 100000;
+                int numberofCdService = 0;
+                RpcStatusEx status = RpcStatusEx.Successful;
+                message = "PCE replied to PCR Request in second step of hybrid path computation!";
+                while (numberOfPathEltOfSuccessfullPC > numberofCdService) {
+                    if (pcdpa.getAggregatedPathDescriptionBldr().build().getCdServicePathDescription() != null
+                            && !pcdpa.getAggregatedPathDescriptionBldr().build()
+                                .getCdServicePathDescription().isEmpty()) {
+                        numberofCdService = pcdpa.getAggregatedPathDescriptionBldr().build()
+                            .getCdServicePathDescription().size();
+                    }
+                    timer++;
+                    if (timer == macroTimer) {
+                        macroTimer = macroTimer + 100000;
+                    }
+                    if (timer > 10000000) {
+                        LOG.info("TIMER Exceeded for PC in building AggregatedPathDescription, abort process");
+                        message = "Failedbuilding AggregatedPathDescription, abort process!";
+                        status = RpcStatusEx.Failed;
+                        break;
+                    }
+                }
                 message = "PCE replied to PCR Request in second step of hybrid path computation!";
                 LOG.info("PCE replied to PCR Request in second step of hybrid path computation: {}", response);
                 notification = new SecondStepHybridPcResultBuilder()
@@ -378,9 +433,11 @@ public final class PceCrossDomainOrchestrator {
                     .setAggregatedPathDescription(pcdpa.getAggregatedPathDescriptionBldr().build())
                     .setCrossDomainService(new CrossDomainServiceBuilder().setCdServices(
                         pcdpa.buildCdService(kpathOrder)).build())
-                    .setStatus(RpcStatusEx.Successful).setStatusMessage(message).build();
+                    .setStatus(status).setStatusMessage(message).build();
                 try {
                     notificationPublishService.putNotification(notification);
+                    LOG.info("PCDO, notification SecondStepHybridPcResult sent with AggregatedPathDescription = {}",
+                        pcdpa.getAggregatedPathDescriptionBldr().build());
                 } catch (InterruptedException e) {
                     LOG.info(NOTIFICATION_OFFER_REJECTED_MSG, e);
                 }

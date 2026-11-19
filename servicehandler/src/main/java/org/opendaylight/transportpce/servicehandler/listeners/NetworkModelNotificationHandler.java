@@ -73,9 +73,11 @@ public class NetworkModelNotificationHandler implements NetworkListener {
             LOG.warn("TopologyUpdateResult already wired !");
             return;
         }
-        topologyUpdateResult = new TopologyUpdateResultBuilder()
+        if (notification.getTopologyChanges() != null) {
+            topologyUpdateResult = new TopologyUpdateResultBuilder()
                 .setTopologyChanges(new HashMap<>(notification.getTopologyChanges()))
                 .build();
+        }
         // Update service datastore and service path description
         updateServicePaths(notification);
     }
@@ -100,6 +102,9 @@ public class NetworkModelNotificationHandler implements NetworkListener {
             // update path descriptions in the datastore
             Map<AToZKey, AToZ> updatedAtoZ = changePathElementStateAZ(topologyChanges, pathDescription);
             Map<ZToAKey, ZToA> updatedZtoA = changePathElementStateZA(topologyChanges, pathDescription);
+            if (updatedAtoZ == null || updatedZtoA == null) {
+                continue;
+            }
             OperationResult operationResult = this.serviceDataStoreOperations
                     .modifyServicePath(buildNewPathDescription(pathDescription, updatedAtoZ, updatedZtoA), serviceName);
             if (!operationResult.isSuccess()) {
@@ -151,7 +156,10 @@ public class NetworkModelNotificationHandler implements NetworkListener {
     }
 
     protected Map<ZToAKey, ZToA> changePathElementStateZA(Map<TopologyChangesKey, TopologyChanges> topologyChanges,
-        PathDescription pathDescription) {
+            PathDescription pathDescription) {
+        if(topologyChanges == null) {
+            return null;
+        }
         Map<ZToAKey, ZToA> newztoaMap = new HashMap<>(pathDescription.getZToADirection().getZToA());
         List<ZToA> tpResources = pathDescription.getZToADirection().getZToA().values().stream()
                 .filter(ele -> ele.getResource().getResource() instanceof TerminationPoint)
@@ -203,6 +211,9 @@ public class NetworkModelNotificationHandler implements NetworkListener {
     protected Map<AToZKey, AToZ> changePathElementStateAZ(Map<TopologyChangesKey,
             TopologyChanges> topologyChanges, PathDescription pathDescription) {
 
+        if(topologyChanges == null) {
+            return null;
+        }
         Map<AToZKey, AToZ> newatozMap = new HashMap<>(pathDescription.getAToZDirection().getAToZ());
         List<AToZ> tpResources = pathDescription.getAToZDirection().getAToZ().values().stream()
             .filter(ele -> ele.getResource().getResource() instanceof TerminationPoint)

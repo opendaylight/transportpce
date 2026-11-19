@@ -10,6 +10,7 @@ package org.opendaylight.transportpce.pce.graph;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jgrapht.graph.DefaultWeightedEdge;
 import org.opendaylight.transportpce.pce.networkanalyzer.PceLink;
+import org.opendaylight.transportpce.pce.networkanalyzer.PceTapiLink;
 //import org.opendaylight.transportpce.pce.networkanalyzer.PceORLink;
 
 @SuppressWarnings("serial")
@@ -19,14 +20,25 @@ import org.opendaylight.transportpce.pce.networkanalyzer.PceLink;
 public class PceGraphEdge extends DefaultWeightedEdge {
 
     private PceLink link;
+    private PceTapiLink tapilink;
 
     public PceGraphEdge(PceLink link) {
         super();
         this.link = link;
     }
 
+
+    public PceGraphEdge(PceTapiLink link) {
+        super();
+        this.tapilink = link;
+    }
+
+
     public PceLink link() {
         return link;
     }
 
+    public PceTapiLink tapiLink() {
+        return tapilink;
+    }
 }

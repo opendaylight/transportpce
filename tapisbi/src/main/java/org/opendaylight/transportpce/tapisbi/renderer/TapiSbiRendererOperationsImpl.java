@@ -12,21 +12,31 @@ import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import org.opendaylight.mdsal.binding.api.DataBroker;
+import org.opendaylight.mdsal.binding.api.NotificationPublishService;
 import org.opendaylight.mdsal.binding.api.RpcService;
+import org.opendaylight.transportpce.common.ResponseCodes;
 import org.opendaylight.transportpce.renderer.provisiondevice.notification.Notification;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceImplementationRequestInput;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.LinkForNotif;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiRendererRpcResultSpBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceDeleteInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceDeleteOutput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequestInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequestOutput;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequestOutputBuilder;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommonBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.format.rev250530.ServiceFormat;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.service.list.Services;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.PathDescription;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.CrossDomainService;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.RpcStatusEx;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.ServicePathNotificationTypes;
 import org.opendaylight.yangtools.yang.common.Uint32;
+import org.opendaylight.yangtools.yang.common.Uint8;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -41,14 +51,18 @@ public class TapiSbiRendererOperationsImpl implements TapiSbiRendererOperations 
 
     private static final int NUMBER_OF_THREADS = 4;
     private final Notification notification;
+    private final NotificationPublishService notificationPublishService;
     private ListeningExecutorService executor;
+    private static boolean setForTest = true;
 
     @Activate
     public TapiSbiRendererOperationsImpl(
                 @Reference DataBroker dataBroker,
                 @Reference Notification notification,
+                @Reference NotificationPublishService nps,
                 @Reference RpcService rpcService) {
         this.notification = notification;
+        this.notificationPublishService = nps;
         this.executor = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(NUMBER_OF_THREADS));
         LOG.debug("TapiSbiRendererServiceOperationsImpl instantiated");
     }
@@ -71,12 +85,39 @@ public class TapiSbiRendererOperationsImpl implements TapiSbiRendererOperations 
             @Override
             public TapiSbiServiceImplementationRequestOutput call() throws Exception {
                 sendNotifications(
-                    // TODO: Change notification type to TapiSbiServiceImplementationRequest
-                    // after it has been added in the right place
-                    ServicePathNotificationTypes.ServiceImplementationRequest,
+
+                    ServicePathNotificationTypes.TapiServiceImplementationRequest,
                     input.getServiceName(),
                     RpcStatusEx.Pending,
                     "Service compliant, submitting service implementation Request ...");
+
+                if (setForTest) {
+
+                    sendNotificationsWithPathDescription(
+                        ServicePathNotificationTypes.TapiServiceImplementationRequest,
+                        input.getServiceName(),
+                        RpcStatusEx.Successful,
+                        "For Test purpose, simulate answer from SBI with Service compliant, service implementation"
+                        + " Request successfull...",
+                        input.getPathDescription(),
+                        //TODO: find a way to get LinkForNotif and supportedLinks
+                        null,
+                        null,
+                        "some service",
+                        input.getPathDescription().getCrossDomain(),
+                        input.getPathDescription().getCdServiceId(),
+                        input.getPathDescription().getCrossDomainService()
+                        );
+
+                    TapiSbiServiceImplementationRequestOutput tsiro =
+                        new TapiSbiServiceImplementationRequestOutputBuilder()
+                            .setConfigurationResponseCommon(new ConfigurationResponseCommonBuilder()
+                                .setResponseMessage("Operation Successful")
+                                .setResponseCode(ResponseCodes.RESPONSE_OK)
+                                .build())
+                        .build();
+                    return tsiro;
+                }
                 // The service creation process is following the same approach as the one used in the renderer
                 // RendererServiceOperation Class which provides implementation of service-implementation-request
                 // 2 Methods can be created to manage service creation depending on whether we are at the WDM or
@@ -84,7 +125,6 @@ public class TapiSbiRendererOperationsImpl implements TapiSbiRendererOperations 
                 // Nothing provided to handle service-path/otn-service-path RPC, but the management of these RPC
                 // as an intermediate step might be useful, to guaranty service continuity (from a wavelength
                 // perspective at the WDM layer, and trib-port/trib-slot perspective at the OTN layer.
-
                 return null;
             }
         });
@@ -171,7 +211,7 @@ public class TapiSbiRendererOperationsImpl implements TapiSbiRendererOperations 
 
 
     /**
-     * Send Tapi sbi renderer notification.
+     * Create and send Tapi Sbi Renderer notification with path description information.
      *
      * @param servicePathNotificationTypes ServicePathNotificationTypes
      * @param serviceName String
@@ -184,11 +224,80 @@ public class TapiSbiRendererOperationsImpl implements TapiSbiRendererOperations 
             RpcStatusEx rpcStatusEx,
             String message) {
 
-        notification.send(
-            servicePathNotificationTypes,
-            serviceName,
-            rpcStatusEx,
-            message
-        );
+        TapiSbiRendererRpcResultSpBuilder tapiSbiRrpcResultBldr = new TapiSbiRendererRpcResultSpBuilder();
+        try {
+            tapiSbiRrpcResultBldr
+                .setServiceName(serviceName)
+                .setStatus(rpcStatusEx)
+                .setStatusMessage(message)
+                .setNotificationType(servicePathNotificationTypes);
+
+            notificationPublishService.putNotification(tapiSbiRrpcResultBldr.build());
+
+        } catch (InterruptedException e) {
+            LOG.warn("Something went wrong while sending notification for service {}",
+                tapiSbiRrpcResultBldr.build().getServiceName(), e);
+            Thread.currentThread().interrupt();
+        }
     }
+
+    /**
+     * Create and send Tapi Sbi Renderer notification with path description information.
+     *
+     * @param servicePathNotificationTypes ServicePathNotificationTypes
+     * @param serviceName String
+     * @param rpcStatusEx RpcStatusEx
+     * @param message String
+     * @param pathDescription PathDescription
+     * @param notifLink LinkForNotif
+     * @param supportedLinks a set of supporting links (String)
+     * @param serviceType String
+     * @param crossdomain Boolean
+     * @param cdserviceId Uint8
+     * @param crossDomainService CrossDomainService
+     */
+    private void sendNotificationsWithPathDescription(
+            ServicePathNotificationTypes servicePathNotificationTypes,
+            String serviceName,
+            RpcStatusEx rpcStatusEx,
+            String message,
+            PathDescription pathDescription,
+            LinkForNotif notifLink,
+            Set<String> supportedLinks,
+            String serviceType,
+            Boolean crossdomain,
+            Uint8 cdserviceId,
+            CrossDomainService crossDomainService) {
+
+        TapiSbiRendererRpcResultSpBuilder tapiSbiRrpcResultBldr = new TapiSbiRendererRpcResultSpBuilder();
+        try {
+            tapiSbiRrpcResultBldr
+                .setLinkOrConnection(null)
+                .setPathTopology(null)
+                .setServiceType(serviceType)
+                .setAToZDirection(pathDescription.getAToZDirection())
+                .setZToADirection(pathDescription.getZToADirection())
+                .setServiceName(serviceName)
+                .setStatus(rpcStatusEx)
+                .setStatusMessage(message)
+                .setNotificationType(servicePathNotificationTypes);
+            LOG.info("Building TapiSbiRendererRpcResultSp notification");
+//            if (crossdomain) {
+//                tapiSbiRrpcResultBldr
+//                    .setLinkOrConnectionId(supportedLinks)
+//                    .setLinkOrConnection(new LinkOrConnectionBuilder(notifLink).build())
+//                    .setCrossDomain(crossdomain)
+//                    .setCdServiceId(cdserviceId)
+//                    .setCrossDomainService(crossDomainService);
+//            }
+            LOG.info("Sending TapiSbiRendererRpcResultSp notification");
+            notificationPublishService.putNotification(tapiSbiRrpcResultBldr.build());
+
+        } catch (InterruptedException e) {
+            LOG.warn("Something went wrong while sending notification for service {}",
+                tapiSbiRrpcResultBldr.build().getServiceName(), e);
+            Thread.currentThread().interrupt();
+        }
+    }
+
 }

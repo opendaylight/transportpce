@@ -22,6 +22,10 @@ import org.opendaylight.transportpce.tapi.utils.TapiLink;
 import org.opendaylight.transportpce.tapisbi.listener.TapiSbiRendererNotificationHandler;
 import org.opendaylight.transportpce.tapisbi.listener.TapiSbiServiceNotificationHandler;
 import org.opendaylight.transportpce.tapisbi.listener.TapiSbiTopologyNotificationHandler;
+import org.opendaylight.transportpce.tapisbi.renderer.TapiSbiRendererOperations;
+import org.opendaylight.transportpce.tapisbi.rpcs.TapiSbiServiceDeleteImpl;
+import org.opendaylight.transportpce.tapisbi.rpcs.TapiSbiServiceImplementationRequestImpl;
+import org.opendaylight.transportpce.tapisbi.servicehandler.Pce2ndStepPCNotificationHandler;
 import org.opendaylight.yangtools.concepts.Registration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -46,6 +50,8 @@ public class TapiSbiProvider {
     private Registration rendererlistenerRegistration;
     private Registration sbiTopologylistenerRegistration;
     private Registration sbiServicelistenerRegistration;
+    private Registration pceListenerRegistration;
+    private Registration rpcRegistration;
 
     @Activate
     public TapiSbiProvider(@Reference DataBroker dataBroker,
@@ -58,6 +64,8 @@ public class TapiSbiProvider {
             @Reference NetworkModelService networkModelService,
             @Reference TapiSbiServiceNotificationHandler sbiServiceListener,
             @Reference TapiSbiTopologyNotificationHandler sbiTopologyListener,
+            @Reference TapiSbiRendererOperations tapiSbiRendererOperations,
+            @Reference TapiSbiRendererNotificationHandler sbiRendererListener,
             @Reference TapiLink tapiLink,
             @Reference TapiContext tapiContext) {
 
@@ -65,11 +73,14 @@ public class TapiSbiProvider {
         LOG.info("TapiSbiProvider Session Initiated");
         LOG.info("Empty TAPI context created: {}", tapiContext.getTapiContext());
         // TapiPceNotificationHandler instantiated from TAPI feature -> not to be needed in TAPI SBI
-        TapiSbiRendererNotificationHandler sbiRendererListener = new TapiSbiRendererNotificationHandler();
+        LOG.info("RPC registration.");
+        rpcRegistration = rpcProviderService.registerRpcImplementations(
+                new TapiSbiServiceImplementationRequestImpl(tapiSbiRendererOperations),
+                new TapiSbiServiceDeleteImpl(tapiSbiRendererOperations));
 
         this.listeners = new ArrayList<>();
 
-        // Notification Listener
+        LOG.info("Initializing and registering listeners...");
         rendererlistenerRegistration = notificationService
             .registerCompositeListener(sbiRendererListener.getCompositeListener());
         LOG.debug("Renderer Listener Registration in TapiSbiProvider : {}", rendererlistenerRegistration);
@@ -82,6 +93,12 @@ public class TapiSbiProvider {
             .registerCompositeListener(sbiServiceListener.getCompositeListener());
         LOG.debug("Sbi Topology Listener Registration in TapiSbiProvider : {}", rendererlistenerRegistration);
         listeners.add(sbiServicelistenerRegistration);
+        Pce2ndStepPCNotificationHandler pce2ndStepNH = new Pce2ndStepPCNotificationHandler(notificationPublishService,
+            serviceDataStoreOperations, tapiSbiRendererOperations);
+        pceListenerRegistration = notificationService
+            .registerCompositeListener(pce2ndStepNH.getCompositeListener());
+        LOG.debug("Pce Listener Registration in TapiSbiProvider : {}", pceListenerRegistration);
+        listeners.add(pceListenerRegistration);
     }
 
     /**
@@ -91,7 +108,7 @@ public class TapiSbiProvider {
     public void close() {
         listeners.forEach(lis -> lis.close());
         listeners.clear();
-        rendererlistenerRegistration.close();
+        rpcRegistration.close();
         LOG.info("TapiProvider Session Closed");
     }
 

@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import org.opendaylight.mdsal.binding.api.NotificationPublishService;
 import org.opendaylight.transportpce.common.ResponseCodes;
 import org.opendaylight.transportpce.pce.service.PathComputationService;
+import org.opendaylight.transportpce.pce.service.PathComputationServiceImpl;
 import org.opendaylight.transportpce.servicehandler.ModelMappingUtils;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.CancelResourceReserveInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.CancelResourceReserveInputBuilder;
@@ -83,6 +84,7 @@ public class PCEServiceWrapper {
         LOG.info(PERFORMING_PCE_MSG);
         if (validateParams(serviceCreateInput.getServiceName(), serviceCreateInput.getSdncRequestHeader())) {
 
+            PathComputationServiceImpl.setConnectionType(serviceCreateInput.getConnectionType());
             return performPCE(
                     serviceCreateInput.getHardConstraints(),
                     serviceCreateInput.getSoftConstraints(),
@@ -110,6 +112,7 @@ public class PCEServiceWrapper {
 
         LOG.info(PERFORMING_PCE_MSG);
         if (validateParams(tempServiceCreateInput.getCommonId(), tempServiceCreateInput.getSdncRequestHeader())) {
+            PathComputationServiceImpl.setConnectionType(tempServiceCreateInput.getConnectionType());
             return performPCE(
                     tempServiceCreateInput.getHardConstraints(),
                     tempServiceCreateInput.getSoftConstraints(),
@@ -135,6 +138,7 @@ public class PCEServiceWrapper {
 
         if (validateParams(serviceFeasibilityCheckInput.getCommonId(),
                 serviceFeasibilityCheckInput.getSdncRequestHeader())) {
+            PathComputationServiceImpl.setConnectionType(serviceFeasibilityCheckInput.getConnectionType());
             return performPCE(serviceFeasibilityCheckInput.getHardConstraints(),
                     serviceFeasibilityCheckInput.getSoftConstraints(), serviceFeasibilityCheckInput.getCommonId(),
                     serviceFeasibilityCheckInput.getSdncRequestHeader(), serviceFeasibilityCheckInput.getServiceAEnd(),
