@@ -49,6 +49,7 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev26
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.path.performance.path.properties.PathMetricBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.service.path.rpc.result.PathDescription;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.service.path.rpc.result.PathDescriptionBuilder;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ConnectionType;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommonBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.AToZDirection;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ZToADirection;
@@ -74,8 +75,10 @@ public class PathComputationServiceImpl implements PathComputationService {
     private final GnpyConsumer gnpyConsumer;
     private PortMapping portMapping;
     private static String pceOperationalMode;
-    private static int npathorder = 0;
+    private static ConnectionType connectionType;
+    private int npathorder = 0;
     private static int kpathorder = 0;
+    private static boolean is2ndStepHybrid = false;
     public static final String OR_PCE_OPER_MODE = "OpenROADM-PCE-Operation-Mode";
     public static final String TAPI_PCE_OPER_MODE = "T-API-PCE-Operation-Mode";
 
@@ -89,7 +92,7 @@ public class PathComputationServiceImpl implements PathComputationService {
         this.executor = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(5));
         this.gnpyConsumer = gnpyConsumer;
         this.portMapping = portMapping;
-        PathComputationServiceImpl.setNpathOrder(0);
+        this.setNpathOrder(0);
         LOG.info("PathComputationServiceImpl instantiated");
     }
 
@@ -189,8 +192,7 @@ public class PathComputationServiceImpl implements PathComputationService {
                 if (!check.hasPassed()) {
                     LOG.error("Path not calculated, service not compliant : {}", check.getMessage());
                     String errMessage = "Path not calculated, service not compliant : %s".formatted(check.getMessage());
-                    sendNotifications(
-                        ServicePathNotificationTypes.PathComputationRequest,
+                    sendNotifications(ServicePathNotificationTypes.PathComputationRequest,
                         input.getServiceName(),
                         RpcStatusEx.Failed,
                         errMessage,
@@ -205,8 +207,7 @@ public class PathComputationServiceImpl implements PathComputationService {
                         .setResponseParameters(null)
                         .build();
                 }
-                sendNotifications(
-                    ServicePathNotificationTypes.PathComputationRequest,
+                sendNotifications(ServicePathNotificationTypes.PathComputationRequest,
                     input.getServiceName(),
                     RpcStatusEx.Pending,
                     "Service compliant, submitting pathComputation Request ...",
@@ -214,7 +215,6 @@ public class PathComputationServiceImpl implements PathComputationService {
                 PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
                 PceSendingPceRPCs sendingPCE =
                     new PceSendingPceRPCs(input, networkTransactionService, gnpyConsumer, portMapping,
-//                        getPceOperationalMode(), isSecondStepHybrid, isFirstStepHybrid, npathorder, kpathorder);
                             getPceOperationalMode(), pcdpa.getIsSecondStepHybrid(), pcdpa.getIsFirstStepHybrid(),
                             npathorder, kpathorder);
                 pcdpa.setSecondStepPCtoAborted(false);
@@ -245,12 +245,13 @@ public class PathComputationServiceImpl implements PathComputationService {
                     if (pcdpa.getIsSecondStepHybrid()) {
                         pcdpa.setSecondStepPCtoAborted(false);
                     }
-                    sendNotifications(
-                        ServicePathNotificationTypes.PathComputationRequest,
-                        input.getServiceName(),
-                        RpcStatusEx.Failed,
-                        message,
-                        null);
+                    if (!is2ndStepHybrid) {
+                        sendNotifications(ServicePathNotificationTypes.PathComputationRequest,
+                            input.getServiceName(),
+                            RpcStatusEx.Failed,
+                            message,
+                            null);
+                    }
                     return output
                         .setConfigurationResponseCommon(
                             configurationResponseCommon
@@ -262,17 +263,21 @@ public class PathComputationServiceImpl implements PathComputationService {
                         .build();
                 }
                 // Path calculator returned Success
+                LOG.info("PCSI999  ...Cross-Domain Service container = {}", path.getCrossDomainService());
                 PathDescription pathDescription =
                     new PathDescriptionBuilder()
                         .setAToZDirection(path.getAToZDirection())
                         .setZToADirection(path.getZToADirection())
+                        .setCrossDomainService(path.getCrossDomainService())
                         .build();
-                sendNotifications(
-                    ServicePathNotificationTypes.PathComputationRequest,
-                    input.getServiceName(),
-                    RpcStatusEx.Successful,
-                    message,
-                    pathDescription);
+                if (!is2ndStepHybrid) {
+                    sendNotifications(ServicePathNotificationTypes.PathComputationRequest,
+                        input.getServiceName(),
+                        RpcStatusEx.Successful,
+                        message,
+                        pathDescription);
+                }
+
                 org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910
                         .response.parameters.sp.response.parameters.PathDescription pathDescription1 =
                     new org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910
@@ -431,14 +436,26 @@ public class PathComputationServiceImpl implements PathComputationService {
         PathComputationServiceImpl.pceOperationalMode = pceOperMode;
     }
 
-    public static void setNpathOrder(Integer npathOrder) {
-        PathComputationServiceImpl.npathorder = npathOrder;
+    @Override
+    public void setNpathOrder(Integer npathOrder) {
+        this.npathorder = npathOrder;
     }
 
     public static void setKpathOrder(Integer kpathOrder) {
         PathComputationServiceImpl.kpathorder = kpathOrder;
     }
 
+    public static void setIsSecondStepHybrid(boolean secondStepHybrid) {
+        PathComputationServiceImpl.is2ndStepHybrid = secondStepHybrid;
+    }
+
+    public static void setConnectionType(ConnectionType connType) {
+        PathComputationServiceImpl.connectionType = connType;
+    }
+
+    public static ConnectionType getConnectionType() {
+        return PathComputationServiceImpl.connectionType;
+    }
 
 
 }

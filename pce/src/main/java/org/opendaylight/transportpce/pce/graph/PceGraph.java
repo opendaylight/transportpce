@@ -32,6 +32,7 @@ import org.opendaylight.transportpce.common.catalog.CatalogUtils;
 import org.opendaylight.transportpce.common.device.observer.Ignore;
 import org.opendaylight.transportpce.common.device.observer.Subscriber;
 import org.opendaylight.transportpce.common.network.NetworkTransactionService;
+import org.opendaylight.transportpce.pce.PcePathDescription;
 import org.opendaylight.transportpce.pce.PceSendingPceRPCs;
 import org.opendaylight.transportpce.pce.constraints.PceConstraints;
 import org.opendaylight.transportpce.pce.input.ClientInput;
@@ -56,6 +57,8 @@ import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdes
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.cd.services.SourceBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.cd.services.impairment.parameters.AToZImpairmentsBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.cross.domain.service.attributes.cd.services.impairment.parameters.ZToAImpairmentsBuilder;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.AToZDirection;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ZToADirection;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226.NetworkId;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226.Networks;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226.NodeId;
@@ -112,6 +115,8 @@ public class PceGraph {
     private Map<Integer, Map<Integer, ZToAImpairmentsBuilder>> openRoadmZtoASubPathImpairments = new HashMap<>();
     private Map<Integer, Map<Integer, AToZImpairmentsBuilder>> tapiAtoZSubPathImpairments = new HashMap<>();
     private Map<Integer, Map<Integer, ZToAImpairmentsBuilder>> tapiZtoASubPathImpairments = new HashMap<>();
+    private Map<Integer, Map<Integer, AToZDirection>> atoZPathDescription = new HashMap<>();
+    private Map<Integer, Map<Integer, ZToADirection>> ztoAPathDescription = new HashMap<>();
 
     // results
     private PceResult pceResult = null;
@@ -178,6 +183,7 @@ public class PceGraph {
         boolean hybridPath = false;
         Map<Integer, GraphPath<String, PceGraphEdge>> pathMap1stStep = new HashMap<>();
         PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
+        GraphWalk<String, PceGraphEdge> validatedPath = null;
         for (Entry<Integer, GraphPath<String, PceGraphEdge>> entry : allWPaths.entrySet()) {
             GraphPath<String, PceGraphEdge> path = entry.getValue();
             hybridPath = isPathHybrid(path, allPceNodes);
@@ -235,27 +241,75 @@ public class PceGraph {
                 // compute margin (only accumulated impairments).
                 // In the second step of Path Computation, TAPI-SBI-ABS Node is not part of the Path, PC being done in
                 // TAPI domain!
+                LOG.info("Entering in second step of cross-domain path computation process");
                 PostAlgoPathValidator papv = new PostAlgoPathValidator(
                         networkTransactionService,
                         spectrumConstraint,
                         clientInput);
                 papv.setPceOperMode(pceOperMode);
+                LOG.info("Calling CheckPath for TAPI path Computation, with 1stStepKpathOrder = {} and npathorder = {}",
+                    firstStepKpathOrderInHybidPathComputation, npathorder);
+                LOG.info("PrecedingEdge = {}, succeedingEdge = {}",
+                    pcdpa.getPrecedingEdge(firstStepKpathOrderInHybidPathComputation, npathorder),
+                    pcdpa.getSucceedingEdge(firstStepKpathOrderInHybidPathComputation, npathorder));
                 pceResult = papv.checkPath(path,
                     allPceNodes, allPceLinks, pceResult, pceHardConstraints, serviceType, pceConstraintMode,
                     true, pcdpa.getPrecedingEdge(firstStepKpathOrderInHybidPathComputation, npathorder),
-                    pcdpa.getSucceedingEdge(firstStepKpathOrderInHybidPathComputation, npathorder), 0);
+                    pcdpa.getSucceedingEdge(firstStepKpathOrderInHybidPathComputation, npathorder), npathorder);
                 this.tapiAtoZSubPathImpairments.put(firstStepKpathOrderInHybidPathComputation,
                         papv.getAtoZSubPathImpairments());
                 this.tapiZtoASubPathImpairments.put(firstStepKpathOrderInHybidPathComputation,
                         papv.getZtoASubPathImpairments());
                 pcdpa.setTapiAtoZSubPathImpairments(tapiAtoZSubPathImpairments);
                 pcdpa.setTapiZtoASubPathImpairments(tapiZtoASubPathImpairments);
+                for (Entry<Integer, AToZImpairmentsBuilder> impEntry :
+                    pcdpa.getAtoZSubPathImpairments().get(kpathorder).entrySet()) {
+                    LOG.info("2nd step of cross-domain PC process k = {}: PCDPA.TapiSubPathImpairmentsAtoZ = {}",
+                        kpathorder, impEntry.getValue().build());
+                }
+
+                PcePathDescription pathDesc = new PcePathDescription(getPceLinkFromEdgeList(path.getEdgeList()),
+                    allPceLinks, pceResult);
+                pceResult = pathDesc.buildDescriptions();
+                final int kkpathorder = firstStepKpathOrderInHybidPathComputation;
+                LOG.info("2nd step of cross-domain path computation process : Entering in transcription process");
+                if (this.atoZPathDescription.get(firstStepKpathOrderInHybidPathComputation) == null) {
+                    LOG.info("2nd step of cross-domain PC : transcription path 1");
+                    this.atoZPathDescription
+                        .computeIfAbsent(kkpathorder, key -> pcdpa.getAtoZPathDescription().get(kkpathorder))
+                        .put(npathorder, pcdpa.transcriptAToZPathDescription(
+                            pceResult.getAtoZDirection(), allPceNodes));
+                    this.ztoAPathDescription
+                        .computeIfAbsent(kkpathorder, key -> pcdpa.getZtoAPathDescription().get(kkpathorder))
+                        .put(npathorder, pcdpa.transcriptZToAPathDescription(
+                            pceResult.getZtoADirection(), allPceNodes));
+                } else {
+                    LOG.info("2nd step of cross-domain PC : transcription path 2");
+                    Map<Integer, AToZDirection> intermediateMap = this.atoZPathDescription.get(kkpathorder);
+                    intermediateMap.put(npathorder, pcdpa.transcriptAToZPathDescription(
+                        pceResult.getAtoZDirection(), allPceNodes));
+                    this.atoZPathDescription.put(kkpathorder, intermediateMap);
+                    Map<Integer, ZToADirection> intermediateMapZtoA = this.ztoAPathDescription.get(kkpathorder);
+                    intermediateMapZtoA.put(npathorder, pcdpa.transcriptZToAPathDescription(
+                        pceResult.getZtoADirection(), allPceNodes));
+                    this.ztoAPathDescription.put(kkpathorder, intermediateMapZtoA);
+                }
+                LOG.info("2nd step of cross-domain path computation process : PathDescriptionAtoZ = {}",
+                    this.atoZPathDescription);
+                LOG.info("2nd step of cross-domain path computation process : PathDescriptionZtoA = {}",
+                    this.ztoAPathDescription);
+                pcdpa.setAtoZPathDescription(atoZPathDescription);
+                LOG.info("Getting PathDescriptionAtoZ form PCDPA = {}",
+                    pcdpa.getAtoZPathDescription());
+                pcdpa.setZtoAPathDescription(ztoAPathDescription);
                 pceResult = pcdpa.checkE2EpathImpairments(firstStepKpathOrderInHybidPathComputation,
                         new CatalogUtils(
-                            PceCrossDomainOrchestrator.getInstance(null, null, null).getnetworkTransactionService()));
+                            PceCrossDomainOrchestrator.getInstance(null, null, null).getnetworkTransactionService()),
+                        pceResult);
 
                 boolean successfulE2EPathComputation = pceResult.getResponseCode().equals(ResponseCodes.RESPONSE_OK);
                 if (successfulE2EPathComputation) {
+                    validatedPath = extractSubPathFromEdges(path, 0, path.getLength() - 1);
                     LOG.info("Hybrid cross-domain Path computation : path successfully found");
                 } else {
                     // Tapi portion of the path not validated, goes to next iteration of the Graph
@@ -278,6 +332,7 @@ public class PceGraph {
                 // as its corresponding domain. SubGraphPathMap Map<kpathorder, List<SubGraphPath>> is updated through
                 // this call to contain through its list of SubGraphPath, notably, a Map<VerticeNames, PceGraphEdge>
                 // for each of the domains.
+                LOG.info("Entering in first step of cross-domain path computation process");
                 crossDomainPathComputation = true;
                 pcdpa.setIsFirstStepHybrid(true);
                 pcdpa.setIsSecondStepHybrid(false);
@@ -297,11 +352,16 @@ public class PceGraph {
                 splitPath(kpathorder, pathElementList, path, subGraphPathMap);
 
                 int subPathPointer = 0;
+                LOG.info("First step of cross-domain path computation process : pathElementList = {}", pathElementList);
                 for (PathElement pathelement : pathElementList) {
-                    pcdpa.addSubGraphPathToMap(
-                        kpathorder, subPathPointer, subGraphPathMap.get(kpathorder).get(subPathPointer));
+                    int finalN = subPathPointer;
+                    SubGraphPath sgpMap = subGraphPathMap.get(kpathorder).stream()
+                        .filter(sgp -> sgp.norder == finalN).findAny().orElseThrow();
+                    LOG.info("Filling SubGraphPathMap with k = {}; n = {}; and SubgraphPath = {}",
+                        kpathorder, subPathPointer, sgpMap);
+                    pcdpa.addSubGraphPathToMap(kpathorder, subPathPointer, sgpMap);
                     if (pathelement.domainType.equals(DomainTypeEnum.Openroadm)) {
-                        LOG.debug("ScanPath elt number {} of OR type", subPathPointer);
+                        LOG.info("ScanPath elt number {} of OR type", subPathPointer);
 
                         //ModifiedGraphPath subpath = (ModifiedGraphPath) subGraphPathMap
                         GraphPath<String, PceGraphEdge> subpath = subGraphPathMap
@@ -316,12 +376,42 @@ public class PceGraph {
                                 subPathPointer);
                         this.openRoadmAtoZSubPathImpairments.put(kpathorder, papv.getAtoZSubPathImpairments());
                         this.openRoadmZtoASubPathImpairments.put(kpathorder, papv.getZtoASubPathImpairments());
+                        LOG.info("1st step of cross-domain PC process : ORSubPathImpairmentsAtoZ = {}",
+                            this.openRoadmAtoZSubPathImpairments);
+                        PcePathDescription pathDesc = new PcePathDescription(getPceLinkListFromSubgraphPath(
+                            subGraphPathMap.get(kpathorder).get(subPathPointer)),allPceLinks, pceResult);
+                        pceResult = pathDesc.buildDescriptions();
+                        if (this.atoZPathDescription.get(kpathorder) == null) {
+                            this.atoZPathDescription.computeIfAbsent(kpathorder, key -> new HashMap<>())
+                                .put(npathorder, pceResult.getAtoZDirection());
+                            this.ztoAPathDescription.computeIfAbsent(kpathorder, key -> new HashMap<>())
+                                .put(npathorder, pceResult.getZtoADirection());
+                        } else {
+                            Map<Integer, AToZDirection> intermediateMap = this.atoZPathDescription.get(kpathorder);
+                            intermediateMap.put(subPathPointer, pceResult.getAtoZDirection());
+                            this.atoZPathDescription.put(kpathorder, intermediateMap);
+                            Map<Integer, ZToADirection> intermediateMapZtoA = this.ztoAPathDescription.get(kpathorder);
+                            intermediateMapZtoA.put(subPathPointer, pceResult.getZtoADirection());
+                            this.ztoAPathDescription.put(kpathorder, intermediateMapZtoA);
+                        }
                         pcdpa.setOpenRoadmAtoZSubPathImpairments(openRoadmAtoZSubPathImpairments);
                         pcdpa.setOpenRoadmZtoASubPathImpairments(openRoadmZtoASubPathImpairments);
+                        for (Entry<Integer, AToZImpairmentsBuilder> impEntry :
+                            pcdpa.getAtoZSubPathImpairments().get(kpathorder).entrySet()) {
+                            LOG.info("1st step of cross-domain PC process k = {}: PCDPA.ORSubPathImpairmentsAtoZ = {}",
+                                kpathorder, impEntry.getValue().build());
+                        }
+                        LOG.info("1st step of cross-domain path computation process : PathDescriptionAtoZ = {}",
+                            this.atoZPathDescription);
+                        LOG.info("1st step of cross-domain path computation process : PathDescriptionZtoA = {}",
+                            this.ztoAPathDescription);
+                        pcdpa.setAtoZPathDescription(atoZPathDescription);
+                        LOG.info("Getting PathDescriptionAtoZ form PCDPA = {}",
+                            pcdpa.getAtoZPathDescription());
+                        pcdpa.setZtoAPathDescription(ztoAPathDescription);
                         LOG.debug("TAPI-SBI-ABS-NODE identified as node at position {} in the calculated path",
                             this.tapiSbiAbsNodeOrderInPath);
-
-
+                        LOG.info("Analyzed through PAPV.checkPath Path Elt {}", pathelement);
                     } else {
                         LOG.debug("ScanPath elt number {} of non OR type", subPathPointer);
                         // do nothing (need to fill the cross-domain service completely before we call the TAPI PCE)
@@ -329,6 +419,8 @@ public class PceGraph {
                     }
                     subPathPointer ++;
                 }
+                LOG.info("SubgraphPathMap filled from PceGraph in PceCrossDomainPathAggregator = {}",
+                    pcdpa.getAggregatedPathDescriptionBldr().build());
             }
             pathMap1stStep.put(kpathorder, path);
             kpathorder++;
@@ -339,9 +431,11 @@ public class PceGraph {
          // do a fist check to see if degradations on different domains do not exceed RX OSNR(MARGIN calculation)
             pcdpa.pruneOpenROADMimpairments(new CatalogUtils(
                     PceCrossDomainOrchestrator.getInstance(null, null, null).getnetworkTransactionService()));
-            pathElementMap = pcdpa.prunePathElementMap(pathElementMap);
+            pathElementMap = pcdpa.prunePathElementMap();
             if (!(pathElementMap.size() == pcdpa.getKpathOrderMax())) {
-                LOG.info("Can not process CrossDomain PC : inconsistency in the number of path to analyze");
+                LOG.info("Can not process CrossDomain PC : inconsistency in the number of path to analyze :"
+                    + "kPathOrderMax = {} with pathElementSizeMap size = {}", pcdpa.getKpathOrderMax(),
+                    pathElementMap.size());
                 return false;
             }
             // For potentially each of the K path identified and valid; launch path computation in the TAPI Domain until
@@ -362,36 +456,42 @@ public class PceGraph {
                     korder);
                 LOG.info("Launching path computation for subpath N = {} in TAPI domain", nporder);
                 PceCrossDomainOrchestrator.setKpathOrder(korder);
+                PceCrossDomainOrchestrator.setInitialPcri(input);
                 pcdpa.setIsSecondStepSuccessfullyFinished(false);
-                PathComputationServiceImpl.setKpathOrder(kpathorder);
+                PathComputationServiceImpl.setKpathOrder(korder);
                 PathComputationRequestInput pcri = pcdpa.buildPathComputationRequestCreateInput(korder, nporder);
                 pcdpa.buildOlsServiceCreateInputBldr(pcri);
+                pcdpa.setIsSecondStepHybrid(true);
                 PceCrossDomainOrchestrator.performPCE(pcri, input.getServiceHandlerHeader().getRequestId(),
                     input.getCustomerName(), spectrumConstraint,
                     PceCrossDomainOrchestrator.getInstance(null, null, null).getPathComputationService(),
-                    PceCrossDomainOrchestrator.getInstance(null, null, null).getnotificationPublishService());
+                    PceCrossDomainOrchestrator.getInstance(null, null, null).getnotificationPublishService(),
+                    nporder);
                         // Build tapi-sbi PCRI, new PceSendingRPC (PceOperationalMode = TAPI if sci correctly formated)
                         // Triggers Path computation through TAPI-PCE
                 // Temporized until we get the result of TAPI PCE Path computation
                 long timer = 0;
-                long macroTimer = 100000;
+                long macroTimer = 1000000;
                 while (!pcdpa.getIsSecondStepSuccessfullyFinished()) {
                     timer++;
                     if (timer == macroTimer) {
-                        macroTimer = macroTimer + 100000;
+                        macroTimer = macroTimer + 1000000;
                         LOG.info("waiting for successful PC on TAPI Domain for the Kpath order = {}", korder);
                     }
-                    if (timer > 10000000 || pcdpa.hasSecondStepPCaborted()) {
+                    if (timer > 100000000 || pcdpa.hasSecondStepPCaborted()) {
                         LOG.info("TIMER Exceeded for PC on TAPI Domain for the Kpath order = {}, iterate k", korder);
                         break;
                     }
                 }
-
+                if (pcdpa.getIsSecondStepSuccessfullyFinished()) {
+                    break;
+                }
             }
             // At this stage, we are in a crossDomain Path computation process, still running on this PceGraph instance
             // FirstPath computation. The 2nd step of the process (another instance of PceGraph) has ended, successfully
             // or was terminated (timer exceeded / no Path found)
             if (pcdpa.getIsSecondStepSuccessfullyFinished()) {
+                PceCrossDomainOrchestrator.setNumberOfPathEltOfSuccessfullPC(pathElementList.size());
                 LOG.info("PC on TAPI Domain SUCCEEDED for the Kpath order = {}", lastLoopKey);
                 // The result of first step Path computation includes a path description corresponding to the initial
                 // path description in OpenROADM domain. A unique path including TAPI-SBI-ABS Node. We are going to use
@@ -402,38 +502,71 @@ public class PceGraph {
                     pathAtoZ.add(edge.link());
                 }
                 shortestPathAtoZ = new ArrayList<>(pathAtoZ);
+                int norder = 0;
                 Map<CdServicePathDescriptionKey, CdServicePathDescription> cdspdMap = new HashMap<>();
                 for (PathElement entry : pcdpa.getPathElementListK(lastLoopKey)) {
                     if (entry.domainType.equals(DomainTypeEnum.Openroadm)) {
                         CdServicePathDescription cdspd = new CdServicePathDescriptionBuilder()
                             .setCdServiceId(Uint8.valueOf(entry.cdServiceOrder()))
-                            .setAToZDirection(pceResult.getAtoZDirection())
-                            .setZToADirection(pceResult.getZtoADirection())
+                            .setAToZDirection(pcdpa.getAtoZPathDescription().get(lastLoopKey).get(norder))
+                            .setZToADirection(pcdpa.getZtoAPathDescription().get(lastLoopKey).get(norder))
                             .setCrossDomain(false)
                             .build();
                         cdspdMap.put(cdspd.key(), cdspd);
                     }
+                    norder++;
                 }
+                LOG.info("CrossDomain Path Computation FIRST STEP Filling Cd service Map in PCDPA : Cd ServiceMap = {}",
+                    cdspdMap);
                 pcdpa.addCdServiceMapToAggregatedPath(cdspdMap);
 
             }
         }
-        if (isSecondStepHybridPC && pcdpa.getIsSecondStepSuccessfullyFinished()) {
+//        if (isSecondStepHybridPC && pcdpa.getIsSecondStepSuccessfullyFinished()) {
+        if (isSecondStepHybridPC) {
             // At this stage, we are in PceGraph instance that runs the 2nd step of crossDomain Path computation process
             // The 2nd step of the process has ended successfully
             Map<CdServicePathDescriptionKey, CdServicePathDescription> cdspdMap = new HashMap<>();
-            for (PathElement entry : pcdpa.getPathElementListK(kpathorder)) {
-                if (entry.domainType.equals(DomainTypeEnum.Openroadm)) {
+            List<PathElement> pathEltList = pcdpa.getPathElementListK(firstStepKpathOrderInHybidPathComputation);
+            LOG.info("PC on TAPI Domain SUCCEEDED: starts building CdServicePathDescription, with PathEltList = {}",
+                pathEltList);
+            PceCrossDomainOrchestrator.setNumberOfPathEltOfSuccessfullPC(pathEltList.size());
+            int norder = 0;
+            int tapiNorder = 0;
+            for (PathElement entry : pathEltList) {
+                if (entry.domainType.equals(DomainTypeEnum.TapiSbi)) {
                     CdServicePathDescription cdspd = new CdServicePathDescriptionBuilder()
                         .setCdServiceId(Uint8.valueOf(entry.cdServiceOrder()))
-                        .setAToZDirection(pceResult.getAtoZDirection())
-                        .setZToADirection(pceResult.getZtoADirection())
+                        .setAToZDirection(pcdpa.getAtoZPathDescription().get(firstStepKpathOrderInHybidPathComputation)
+                             .get(norder))
+                        .setZToADirection(pcdpa.getZtoAPathDescription().get(firstStepKpathOrderInHybidPathComputation)
+                            .get(norder))
                         .setCrossDomain(false)
                         .build();
                     cdspdMap.put(cdspd.key(), cdspd);
+                    tapiNorder = norder;
                 }
+                norder++;
             }
+
+            SubGraphPath firstTapiSGP = pcdpa.getSubGraphPathFromMap(firstStepKpathOrderInHybidPathComputation,
+                tapiNorder);
+            SubGraphPath subGraphPath = new SubGraphPath(
+                firstTapiSGP.norder, firstTapiSGP.domainType, firstTapiSGP.cdServiceOrder,
+                validatedPath, validatedPath.getEdgeList(), validatedPath.getVertexList(),
+                validatedPath.getStartVertex(), validatedPath.getEndVertex(),
+                firstTapiSGP.precedingNode,firstTapiSGP.succeedingNode,
+                firstTapiSGP.precedingEdge, firstTapiSGP.succeedingEdge);
+            pcdpa.addSubGraphPathToMap(firstStepKpathOrderInHybidPathComputation, tapiNorder, subGraphPath);
+
+            LOG.info("CrossDomain Path Computation 2ND STEP PCDPA SubgraphPath(k = {}) is as follows : {}",
+                firstStepKpathOrderInHybidPathComputation,
+                pcdpa.getkSubGraphPathMap(firstStepKpathOrderInHybidPathComputation));
+            LOG.info("CrossDomain Path Computation 2ND STEP Filling Cd service Map in PCDPA : Cd ServiceMap = {}",
+                cdspdMap);
             pcdpa.addCdServiceMapToAggregatedPath(cdspdMap);
+            LOG.info("CrossDomain Path Computation 2ND STEP Get AggregatedPath in PCDPA : AggPath = {}",
+                pcdpa.getAggregatedPathDescriptionBldr().build());
 
             LOG.info("In calcPath, HybridPC: PATH for wl [{}], min freq {}, max freq {}, hops {}, Tapi path {}",
                 pceResult.getResultWavelength(), pceResult.getMinFreq(), pceResult.getMaxFreq(),
@@ -672,6 +805,8 @@ public class PceGraph {
             }
         }
         if (cdServiceOrder > 0) {
+            PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
+            pcdpa.setConnectionType(PathComputationServiceImpl.getConnectionType());
             return true;
         }
         return false;
@@ -707,6 +842,7 @@ public class PceGraph {
             norder++;
         }
         subGraphPathMap.put(korder, subGraphPathList);
+        LOG.info("SubGRaphPath computed in PceGraph.splitPath equals {}", subGraphPathMap);
 
     }
 
@@ -797,6 +933,22 @@ public class PceGraph {
         double subWeight = subEdges.stream().mapToDouble(graph::getEdgeWeight).sum();
 
         return new GraphWalk<>(graph, startVertex, endVertex, subEdges, subWeight);
+    }
+
+    private List<PceLink> getPceLinkListFromSubgraphPath(SubGraphPath subgraphPath) {
+        List<PceLink> linkList = new ArrayList<>();
+        for (PceGraphEdge pge : subgraphPath.edgeList) {
+            linkList.add(pge.link());
+        }
+        return linkList;
+    }
+
+    private List<PceLink> getPceLinkFromEdgeList(List<PceGraphEdge> edgeList) {
+        List<PceLink> linkList = new ArrayList<>();
+        for (PceGraphEdge pge : edgeList) {
+            linkList.add(pge.link());
+        }
+        return linkList;
     }
 
     public record PathElement(int lowIndex, int highIndex, DomainTypeEnum domainType, int cdServiceOrder) {}

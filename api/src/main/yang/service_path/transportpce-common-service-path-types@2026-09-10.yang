@@ -122,6 +122,9 @@ module transportpce-common-service-path-types {
       enum tapi-service-implementation-request {
         value 6;
       }
+      enum tapi-service-delete {
+        value 7;
+      }
     }
   }
 

@@ -185,6 +185,9 @@ public final class MapUtils {
     }
 
     public static String getSupNetworkNode(Node node) {
+        if (node.getNodeId().getValue().equals("TAPI-SBI-ABS-NODE")) {
+            return node.getNodeId().getValue();
+        }
         for (SupportingNode snode : node.nonnullSupportingNode().values()) {
             if (StringConstants.OPENROADM_NETWORK.equals(snode.getNetworkRef().getValue())) {
                 return snode.getNodeRef().getValue();
@@ -194,6 +197,9 @@ public final class MapUtils {
     }
 
     public static String getSupClliNode(Node node) {
+        if (node.getNodeId().getValue().equals("TAPI-SBI-ABS-NODE")) {
+            return node.getNodeId().getValue();
+        }
         for (SupportingNode snode : node.nonnullSupportingNode().values()) {
             if (StringConstants.CLLI_NETWORK.equals(snode.getNetworkRef().getValue())) {
                 return snode.getNodeRef().getValue();

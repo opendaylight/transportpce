@@ -11,6 +11,7 @@ package org.opendaylight.transportpce.pce.graph;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -21,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -163,7 +165,6 @@ public class PostAlgoPathValidator {
                 pceResult.setMaxFreq(GridUtils.getStopFrequencyFromIndex(spectrumAssignment.getStopIndex().toJava()));
                 LOG.debug("In PostAlgoPathValidator: spectrum assignment found {} for path {} from BitSet {}",
                     spectrumAssignment, path, spectrumOccupation);
-
                 // Check the OSNR
                 CatalogUtils cu = new CatalogUtils(networkTransactionService);
                 if (cu.isCatalogFilled()) {
@@ -218,6 +219,7 @@ public class PostAlgoPathValidator {
                 // more data can be sent to PceGraph module via PceResult structure if required
                 pceResult.success();
                 pceResult.setLocalCause(PceResult.LocalCause.NONE);
+                LOG.info("PAPV step7");
                 return pceResult;
             case StringConstants.SERVICE_TYPE_100GE_M:
             case StringConstants.SERVICE_TYPE_10GE:
@@ -538,7 +540,7 @@ public class PostAlgoPathValidator {
                 "calcPdl2", Double.valueOf(0),
                 "calcCd", Double.valueOf(0),
                 "calcPmd2", Double.valueOf(0),
-                "calcOnsrLin", Double.valueOf(0.0001),
+                "calcOnsrLin", Double.valueOf(0.0000001),
                 "pwrIn", Double.valueOf(-60.0),
                 "pwrOut", Double.valueOf(-60.0)));
         double calcOnsrdB = 0;
@@ -551,6 +553,7 @@ public class PostAlgoPathValidator {
         // first level calculation
         int bypassDegree = 0;
         AToZImpairmentsBuilder atozImpBldr = new AToZImpairmentsBuilder();
+        String xpdrOperationalMode = "";
         for (int pathElement = 0; pathElement < 2; pathElement++) {
             bypassDegree = 0;
             PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(pathElement)));
@@ -567,17 +570,54 @@ public class PostAlgoPathValidator {
                             : edges.get(pathElement - 1).link().getDestTP(),
                         serviceType, currentNode, nextNode, vertices.get(pathElement), pathElement,
                         pathElement == 0 ? true : false);
+                    xpdrOperationalMode = getXpdrOpMode(edges.get(pathElement).link().getSourceTP(),
+                        vertices.get(pathElement), pathElement, currentNode, serviceType, cu);
                     break;
                 case SRG:
                     LOG.debug("loop of check OSNR direction AZ: SRG, Path Element = {}", pathElement);
-                    // This is ADD case : First (optical-tunnel) or 2nd (Regular E2E service from
-                    // Xponder to Xponder) node element of the path is the ADD SRG.
+
                     if (edges.get(pathElement).link().getlinkType() != OpenroadmLinkType.ADDLINK) {
+                        if (pathElement - 1 >= 0 && edges.get(pathElement - 1) != null
+                            && edges.get(pathElement - 1).link().getlinkType() == OpenroadmLinkType.DROPLINK) {
+                            // This is the case of Cross-domain interconnection where the interco is provided through a
+                            // WSS-CTP NNI port but where the wavelength is immediately extracted. SRG in 2nd position
+                            // Consider that PwrIn has been optimized to -10 dBm (best condition for noise mask)
+                            PceLink pceLink = precedingEdge.link();
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} CD on preceeding link {} = {} ps",
+                                pathElement, pceLink.getLinkId(), pceLink.getcd());
+                            signal.put("pwrOut", Double.valueOf(-10.0) + pceLink.getspanLoss());
+                            calcDropContrib(cu, signal, currentNode, pceLink);
+                            double calcOnsr = signal.get("calcOnsrLin").doubleValue();
+                            //commented out to avoid spotbug DLS_DEAD_LOCAL_STORE pwrIn = impairments.get("pwrIn");
+                            if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
+                                return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                    .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                            }
+                            // After accumulated degradations are calculated, we also need to calculate
+                            // resulting OSNR in dB to pass it to the method that verifies end Xponder
+                            // performances are compatible with degradations experienced on the path
+                            try {
+                                calcOnsrdB = getOsnrDbfromOnsrLin(calcOnsr);
+                                LOG.info("checkOSNR loop, last SRG osnr is {} dB", calcOnsrdB);
+                                LOG.info("Loop pathElt = {}, DROP, calcOnsrdB= {}", vertices.size() - 1, calcOnsrdB);
+                            } catch (ArithmeticException e) {
+                                LOG.debug("In checkOSNR: OSNR is equal to 0 and the number of links is: {}",
+                                    path.getEdgeList().size(), e);
+                                return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                    .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                            }
+                            break;
+                        }
                         LOG.error("Error processing Node {} for which output link {} is not an ADDLINK Type",
                             currentNode.getNodeId(), pathElement);
+                        break;
                     }
+                    // This is the regular Add Case : First (optical-tunnel) or 2nd (Regular E2E service from
+                    // Xponder to Xponder) node element of the path is the ADD SRG.
                     signal.put("pwrIn", Double.valueOf(0));
-                    calcAddContrib(cu, signal, currentNode, edges.get(pathElement + 1).link());
+                    PceLink nextR2Rlink = (pathElement + 1 > edges.size() - 1)
+                        ? followingEdge.link() : edges.get(pathElement + 1).link();
+                    calcAddContrib(cu, signal, currentNode, nextR2Rlink);
                     LOG.debug("loop of check OSNR direction AZ: SRG, pathElement = {} link {} Pout = {}",
                         pathElement, pathElement + 1, signal.get("pwrOut"));
                     double calcOnsr = signal.get("calcOnsrLin").doubleValue();
@@ -595,6 +635,20 @@ public class PostAlgoPathValidator {
                     // If path starts with degree, we are in the case of Cross-domain path computation where 2 WSS-NNI
                     // ports are interconnected through an inter-domain link
                     LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {}", pathElement);
+                    LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {} preceedingEdge = {}",
+                        pathElement, precedingEdge);
+                    if (pathElement == 0 && edges.get(pathElement).link() != null
+                            && edges.get(pathElement).link().getlinkType().equals(OpenroadmLinkType.DROPLINK)
+                            && nextNode.getORNodeType().equals(OpenroadmNodeType.SRG)) {
+                        // This is the case of Cross-domain interconnection where the interco is provided through a
+                        // WSS-CTP NNI port but where the wavelength is immediately extracted.
+                        // The WSS contribution is calculated on the drop link
+                        break;
+                    }
+                    // This is the case of Cross-domain interconnection where the interco is provided through a WSS-TTP
+                    // NNI port. Consider that PwrIn has been optimized to -10 dBm (best condition for noise mask)
+                    signal.put("pwrOut", Double.valueOf(-10.0) + precedingEdge.link().getspanLoss());
+                    LOG.info("CheckOSNRaz: call calcByPassContrib with preceeding edge = {}", precedingEdge.link());
                     calcBypassContrib(cu, signal, currentNode, nextNode,
                         precedingEdge.link(),
                         edges.get(pathElement).link());
@@ -611,7 +665,7 @@ public class PostAlgoPathValidator {
                             && nextNode.getORNodeType().equals(OpenroadmNodeType.DEGREE)) {
                         // This is the case of Cross-domain interconnection where the interco is provided through a
                         // WSS-TTP NNI port : increment pathElement so that in next step we will not point to Degree2
-                        //  but exit loop.
+                        // but exit loop.
                         pathElement++;
                     } else if (edges.get(pathElement).link().getlinkType().equals(OpenroadmLinkType.ROADMTOROADM)
                             && nextNode.getORNodeType().equals(OpenroadmNodeType.DEGREE)) {
@@ -619,9 +673,9 @@ public class PostAlgoPathValidator {
                         // WSS-CTP NNI port : increment pathElement so that in next step we will not point to Degree2
                         // but exit loop. Also need to set bypassDegree to -1 so that in next loop we point to the first
                         // regular degree
+                        pathElement++;
                         bypassDegree = -1;
                     }
-
                     LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
                         + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
                         signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
@@ -631,78 +685,84 @@ public class PostAlgoPathValidator {
                     LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain");
             }
         }
-        for (int pathElement = 2 + bypassDegree; pathElement < vertices.size() - 1; pathElement++) {
-            PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(pathElement)));
-            PceNode nextNode = allPceNodes.get(new NodeId(vertices.get(pathElement + 1)));
-            LOG.debug("loop of check OSNR direction AZ: Path Element = {}", pathElement);
-            switch (currentNode.getORNodeType()) {
-                case SRG:
-                    LOG.debug("loop of check OSNR direction AZ: SRG, Path Element = {}", pathElement);
-                    // Other case is DROP, for which cnt is unchanged (.DROP)
-                    if (edges.get(pathElement - 1).link().getlinkType() != OpenroadmLinkType.DROPLINK) {
-                        LOG.error("Error processing Node {} for which input link {} is not a DROPLINK Type",
-                            currentNode.getNodeId(), pathElement - 1);
-                    }
-                    PceLink pceLink = edges.get(pathElement - 2).link();
-                    LOG.info("loop of check OSNR : SRG, pathElement = {} CD on preceeding link {} = {} ps",
-                        pathElement, pathElement - 2, pceLink.getcd());
-                    calcDropContrib(cu, signal, currentNode, pceLink);
-                    double calcOnsr = signal.get("calcOnsrLin").doubleValue();
-                    if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
-                        return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                    }
-                    // If SRG is not the first or the second element of the Path, it is the DROP
-                    // side.
-                    // After accumulated degradations are calculated, we also need to calculate
-                    // resulting OSNR in dB to pass it to the method that verifies end Xponder
-                    // performances are compatible with degradations experienced on the path
-                    try {
-                        calcOnsrdB = getOsnrDbfromOnsrLin(calcOnsr);
-                        LOG.info("checkOSNR loop, last SRG osnr is {} dB", calcOnsrdB);
-                        LOG.info("Loop pathElement = {}, DROP, calcOnsrdB= {}", pathElement, calcOnsrdB);
-                    } catch (ArithmeticException e) {
-                        LOG.debug("In checkOSNR: OSNR is equal to 0 and the number of links is: {}",
-                            path.getEdgeList().size(), e);
-                        return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                    }
-                    break;
-                case DEGREE:
-                    if (nextNode.getORNodeType() != OpenroadmNodeType.DEGREE) {
-                        //This is the case of DROP, ROADM degree is not considered
+        if (vertices.size() - 1 > 2 + bypassDegree) {
+            for (int pathElement = 2 + bypassDegree; pathElement < vertices.size() - 1; pathElement++) {
+                PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(pathElement)));
+                PceNode nextNode = allPceNodes.get(new NodeId(vertices.get(pathElement + 1)));
+                LOG.debug("loop of check OSNR direction AZ: Path Element = {}", pathElement);
+                switch (currentNode.getORNodeType()) {
+                    case SRG:
+                        LOG.debug("loop of check OSNR direction AZ: SRG, Path Element = {}", pathElement);
+                        // Other case is DROP, for which cnt is unchanged (.DROP)
+                        if (edges.get(pathElement - 1).link().getlinkType() != OpenroadmLinkType.DROPLINK) {
+                            LOG.error("Error processing Node {} for which input link {} is not a DROPLINK Type",
+                                currentNode.getNodeId(), pathElement - 1);
+                        }
+                        PceLink pceLink = edges.get(pathElement - 2).link();
+                        LOG.info("loop of check OSNR : SRG, pathElement = {} CD on preceeding link {} = {} ps",
+                            pathElement, pathElement - 2, pceLink.getcd());
+                        calcDropContrib(cu, signal, currentNode, pceLink);
+                        double calcOnsr = signal.get("calcOnsrLin").doubleValue();
+                        if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
+                            return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
+                        // If SRG is not the first or the second element of the Path, it is the DROP
+                        // side.
+                        // After accumulated degradations are calculated, we also need to calculate
+                        // resulting OSNR in dB to pass it to the method that verifies end Xponder
+                        // performances are compatible with degradations experienced on the path
+                        try {
+                            calcOnsrdB = getOsnrDbfromOnsrLin(calcOnsr);
+                            LOG.info("checkOSNR loop, last SRG osnr is {} dB", calcOnsrdB);
+                            LOG.info("Loop pathElement = {}, DROP, calcOnsrdB= {}", pathElement, calcOnsrdB);
+                        } catch (ArithmeticException e) {
+                            LOG.debug("In checkOSNR: OSNR is equal to 0 and the number of links is: {}",
+                                path.getEdgeList().size(), e);
+                            return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
                         break;
-                    }
-                    LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {}", pathElement);
-                    calcBypassContrib(cu, signal, currentNode, nextNode,
-                        edges.get(pathElement - 1).link(), edges.get(pathElement + 1).link());
-                    double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
-                    LOG.debug(
-                        "Loop pathElement= {}, DEGREE, calcOnsrdB= {}", pathElement, getOsnrDbfromOnsrLin(calcOnsrLin));
-                    if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
+                    case DEGREE:
+                        if (nextNode.getORNodeType() != OpenroadmNodeType.DEGREE) {
+                            //This is the case of DROP, ROADM degree is not considered
+                            break;
+                        }
+                        LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {}", pathElement);
+                        calcBypassContrib(cu, signal, currentNode, nextNode,
+                            edges.get(pathElement - 1).link(),
+                            pathElement + 1 <= edges.size() - 1
+                                ? edges.get(pathElement + 1).link()
+                                : followingEdge.link()
+                        );
+                        double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
+                        LOG.debug("Loop pathElement= {}, DEGREE, calcOnsrdB= {}",
+                            pathElement, getOsnrDbfromOnsrLin(calcOnsrLin));
+                        if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
+                            return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
+                        // increment pathElement so that in next step we will not point to Degree2 but
+                        // next node
+                        pathElement++;
+                        LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
+                            + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
+                            signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
+                            getOsnrDbfromOnsrLin(calcOnsrLin));
+                        break;
+                    case XPONDER:
+                        LOG.debug("loop of check OSNR direction AZ: XPDR, Path Element = {}", pathElement);
+                        LOG.error("unsupported back to back transponder configuration");
                         return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
                             .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                    }
-                    // increment pathElement so that in next step we will not point to Degree2 but
-                    // next node
-                    pathElement++;
-                    LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
-                        + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
-                        signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
-                        getOsnrDbfromOnsrLin(calcOnsrLin));
-                    break;
-                case XPONDER:
-                    LOG.debug("loop of check OSNR direction AZ: XPDR, Path Element = {}", pathElement);
-                    LOG.error("unsupported back to back transponder configuration");
-                    return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                        .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                default:
-                    LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain");
+                    default:
+                        LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain");
+                }
             }
         }
+
         double margin = 0;
         double rxosnr = 0.0;
-        String xpdrOperationalMode = "";
         PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(vertices.size() - 1)));
         LOG.debug("loop of check OSNR, Path Element = {}", vertices.size() - 1);
         switch (currentNode.getORNodeType()) {
@@ -755,24 +815,36 @@ public class PostAlgoPathValidator {
                 // ports are interconnected through an inter-domain link
                 // If the interconnection is done through a line port, the degradation associated with the 2 last
                 // degrees has been accounted in previous loop. There is nothing more to do.
+                if (edges.get(vertices.size() - 2).link().getlinkType() == OpenroadmLinkType.EXPRESSLINK
+                        || edges.get(vertices.size() - 2).link().getlinkType() == OpenroadmLinkType.ADDLINK) {
+                    break;
+                }
                 // If the interconnection is done through a WSS-CTP-NNI port we need to account for degradation
                 //  according to the WSS EXPRESS RX Specification.
+
                 LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {}", vertices.size() - 1);
+                // TODO: Will need to update to specific Bypass contrib calculation based on WSS-NNI specification
+                // (in construction in OR MSA)
                 calcBypassContrib(cu, signal, currentNode, null, edges.get(vertices.size() - 2).link(),
                     followingEdge.link());
                 double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
-                LOG.debug("Loop pathElement= {}, DEGREE, calcOnsrdB= {}", vertices.size() - 1,
-                    getOsnrDbfromOnsrLin(calcOnsrLin));
                 if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
                     return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
                         .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                } else {
+                    try {
+                        calcOnsrdB = getOsnrDbfromOnsrLin(calcOnsrLin);
+                    } catch (ArithmeticException e) {
+                        LOG.debug("In checkOSNR: OSNR is equal to 0 and the number of links is: {}",
+                            path.getEdgeList().size(), e);
+                    }
                 }
                 break;
             default:
                 LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain last element");
         }
-        LOG.info("- In checkOSNR: accumulated CD = {} ps, PMD = {} ps, PDL = {} dB, and resulting OSNR calcOnsrdB = {} "
-            + "dB and ONSR dB exterapolated from calcosnrlin = {} including non linear contributions",
+        LOG.info("CheckOSNRaz: accumulated CD = {} ps, PMD = {} ps, PDL = {} dB, and resulting OSNR calcOnsrdB = {} "
+            + "dB and ONSR dB extrapolated from calcosnrlin = {} including non linear contributions",
             signal.get("calcCd"), Math.sqrt(signal.get("calcPmd2").doubleValue()),
             Math.sqrt(signal.get("calcPdl2").doubleValue()), calcOnsrdB,
             getOsnrDbfromOnsrLin(signal.get("calcOnsrLin").doubleValue()));
@@ -783,6 +855,7 @@ public class PostAlgoPathValidator {
                     .scaleTo(3));
         }
         atozImpBldr
+            .setXponderOperationalMode(xpdrOperationalMode)
             .setAccumulatedCd(Decimal64.valueOf(new BigDecimal(signal.get("calcCd"))
                 .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3))
             .setAccumulatedPmd2(Decimal64.valueOf(new BigDecimal(signal.get("calcPmd2"))
@@ -797,14 +870,14 @@ public class PostAlgoPathValidator {
             .setMargin(Decimal64.valueOf(new BigDecimal(margin).setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
         LOG.info("Building AtoZImpairmentBuilder {}", atozImpBldr);
 
-        if (!transponderPresent) {
-            LOG.info("No transponder in the path, User shall check from CD, PMD, and OSNR values provided "
-                + "that optical tunnel degradations are compatible with external transponder performances");
+        if (!transponderPresent || precedingEdge != null || followingEdge != null) {
+            LOG.info("At least one end not equiped with transponder, User shall check from CD, PMD, and OSNR values"
+                + "  provided that optical tunnel degradations are compatible with external transponder performances");
             return atozImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(0.0)
                 .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
         }
         double delta = margin - SYS_MARGIN;
-        LOG.info("In checkOSNR: Transponder Operational mode results in a residual margin of {} dB, according "
+        LOG.info("CheckOSNRaz: Transponder Operational mode results in a residual margin of {} dB, according "
             + "to CD, PMD and DGD induced penalties and set System Margin of {} dB.",
             delta, SYS_MARGIN);
         String validationMessage = delta >= 0 ? "VALIDATED" : "INVALIDATED";
@@ -840,7 +913,7 @@ public class PostAlgoPathValidator {
                 "calcPdl2", Double.valueOf(0),
                 "calcCd", Double.valueOf(0),
                 "calcPmd2", Double.valueOf(0),
-                "calcOnsrLin", Double.valueOf(0.0001),
+                "calcOnsrLin", Double.valueOf(0.0000001),
                 "pwrIn", Double.valueOf(-60.0),
                 "pwrOut", Double.valueOf(-60.0)));
         double calcOnsrdB = 0;
@@ -851,13 +924,15 @@ public class PostAlgoPathValidator {
         // associated degradations
         // using CatalogUtils primitives to retrieve physical parameters and make a
         // first level calculation
+        String xpdrOperationalMode = "";
         int bypassDegree = 0;
         ZToAImpairmentsBuilder ztoaImpBldr = new ZToAImpairmentsBuilder();
         for (int pathElement = vertices.size() - 1; pathElement > vertices.size() - 3; pathElement--) {
             bypassDegree = 0;
             PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(pathElement)));
             PceNode nextNode = allPceNodes.get(new NodeId(vertices.get(pathElement - 1)));
-            LOG.debug("loop of check OSNR direction ZA:  Path Element = {}", pathElement);
+            LOG.info("loop of check OSNR direction ZA:  Path Element = {}", pathElement);
+            PceLink pceLink = null;
             switch (currentNode.getORNodeType()) {
                 case XPONDER:
                     LOG.debug("loop of check OSNR direction ZA: XPDR, Path Element = {}", pathElement);
@@ -869,17 +944,63 @@ public class PostAlgoPathValidator {
                             : getOppPceLink((pathElement), edges, allPceLinks).getDestTP(),
                         serviceType, currentNode, nextNode, vertices.get(pathElement), pathElement,
                         pathElement == vertices.size() - 1 ? false : true);
+                    xpdrOperationalMode = getXpdrOpMode(getOppPceLink(pathElement - 1, edges, allPceLinks)
+                        .getSourceTP(), vertices.get(pathElement), pathElement, currentNode, serviceType, cu);
                     break;
                 case SRG:
-                    LOG.debug("loop of check OSNR direction ZA: SRG, Path Element = {}", pathElement);
-                    // This is ADD case : First (optical-tunnel) or 2nd (Regular E2E service from
-                    // Xponder to Xponder) node element of the path is the ADD SRG.
+                    LOG.info("loop of check OSNR direction ZA: SRG, Path Element = {}", pathElement);
                     if (getOppPceLink(pathElement - 1, edges, allPceLinks).getlinkType() != OpenroadmLinkType.ADDLINK) {
+                        if (pathElement >= 1
+                                && edges.get(pathElement - 1) != null
+                                && edges.get(pathElement - 1).link().getlinkType() == OpenroadmLinkType.ADDLINK) {
+                            // This is the case of Cross-domain interconnection where the interco is provided through a
+                            // WSS-CTP NNI port but where the wavelength is immediately extracted. SRG in 2nd position
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} Found Drop Link", pathElement);
+                            pceLink = getOppositePceLink(precedingEdge.link(), allPceLinks);
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} CD on followding link {} = {} ps",
+                                pathElement, pceLink.getLinkId(), pceLink.getcd());
+                            signal.put("pwrOut", Double.valueOf(-10.0) + pceLink.getspanLoss());
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} Drop Link is {}", pathElement,
+                                pceLink.getLinkId());
+                            calcDropContrib(cu, signal, currentNode, pceLink);
+                            double calcOnsr = signal.get("calcOnsrLin").doubleValue();
+                            //commented out to avoid spotbug DLS_DEAD_LOCAL_STORE pwrIn = impairments.get("pwrIn");
+                            if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
+                                return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                    .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                            }
+                            break;
+                        } else if (edges.get(pathElement) != null
+                                && edges.get(pathElement).link().getlinkType() == OpenroadmLinkType.ADDLINK) {
+                            // This is the case of Cross-domain interconnection where the interco is provided through a
+                            // WSS-TTP NNI port but where the wavelength is extracted. SRG in 2nd position
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} Found Drop Link", pathElement);
+                            pceLink = getOppositePceLink(followingEdge.link(), allPceLinks);
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} CD on followding link {} = {} ps",
+                                pathElement, pceLink.getLinkId(), pceLink.getcd());
+                            signal.put("pwrOut", Double.valueOf(-10.0) + pceLink.getspanLoss());
+                            LOG.info("loop of check OSNR : SRG, pathElement = {} Drop Link is {}", pathElement,
+                                pceLink.getLinkId());
+                            calcDropContrib(cu, signal, currentNode, pceLink);
+                            double calcOnsr = signal.get("calcOnsrLin").doubleValue();
+                            //commented out to avoid spotbug DLS_DEAD_LOCAL_STORE pwrIn = impairments.get("pwrIn");
+                            if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
+                                return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                    .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                            }
+                            break;
+                        }
                         LOG.error("Error processing Node {} for which output link {} is not an ADDLINK Type",
                             currentNode.getNodeId(), pathElement - 1);
+                        break;
                     }
+                    // This is ADD case : First (optical-tunnel) or 2nd (Regular E2E service from
+                    // Xponder to Xponder) node element of the path is the ADD SRG.
                     signal.put("pwrIn", Double.valueOf(0));
-                    calcAddContrib(cu, signal, currentNode, getOppPceLink(pathElement - 2, edges, allPceLinks));
+                    pceLink = pathElement > 1
+                        ? getOppPceLink(pathElement - 2, edges, allPceLinks)
+                        : getOppositePceLink(precedingEdge.link(), allPceLinks);
+                    calcAddContrib(cu, signal, currentNode, pceLink);
                     double calcOnsr = signal.get("calcOnsrLin").doubleValue();
                     if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
                         return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
@@ -894,115 +1015,147 @@ public class PostAlgoPathValidator {
                 case DEGREE:
                     // If path starts with degree, we are in the case of Cross-domain path computation where 2 WSS-NNI
                     // ports are interconnected through an inter-domain link
-                    LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {}", pathElement);
-                    calcBypassContrib(cu, signal, currentNode, nextNode,
-                        precedingEdge.link(),
-                        edges.get(pathElement).link());
-                    double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
-                    LOG.debug(
-                        "Loop pathElement= {}, DEGREE, calcOnsrdB= {}", pathElement, getOsnrDbfromOnsrLin(calcOnsrLin));
-                    if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
-                        return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                    }
-                    // increment pathElement so that in next step we will not point to Degree2 but
-                    // next node
-                    if (edges.get(pathElement).link().getlinkType().equals(OpenroadmLinkType.EXPRESSLINK)
-                            && nextNode.getORNodeType().equals(OpenroadmNodeType.DEGREE)) {
+                    LOG.info("loop of check OSNR direction ZA: DEGREE, Path Element = {}", pathElement);
+                    if ((pathElement == vertices.size() - 1) && edges.get(pathElement - 1).link() != null
+                            && edges.get(pathElement - 1).link().getlinkType().equals(OpenroadmLinkType.ADDLINK)
+                            && nextNode.getORNodeType().equals(OpenroadmNodeType.SRG)) {
                         // This is the case of Cross-domain interconnection where the interco is provided through a
-                        // WSS-TTP NNI port : increment pathElement so that in next step we will not point to Degree2
-                        //  but exit loop.
-                        pathElement--;
-                    } else if (edges.get(pathElement).link().getlinkType().equals(OpenroadmLinkType.ROADMTOROADM)
-                            && nextNode.getORNodeType().equals(OpenroadmNodeType.DEGREE)) {
-                        // This is the case of Cross-domain interconnection where the interco is provided through a
-                        // WSS-CTP NNI port : increment pathElement so that in next step we will not point to Degree2
-                        // but exit loop. Also need to set bypassDegree to -1 so that in next loop we point to the first
-                        // regular degree
-                        bypassDegree = -1;
-                    }
-
-                    LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
-                        + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
-                        signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
-                        getOsnrDbfromOnsrLin(calcOnsrLin));
-                    break;
-                default:
-                    LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain");
-            }
-        }
-        for (int pathElement = vertices.size() - 3 - bypassDegree; pathElement > 0; pathElement--) {
-            PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(pathElement)));
-            PceNode nextNode = allPceNodes.get(new NodeId(vertices.get(pathElement - 1)));
-            LOG.debug("loop of check OSNR direction ZA: Path Element = {}", pathElement);
-            switch (currentNode.getORNodeType()) {
-                case SRG:
-                    LOG.debug("loop of check OSNR direction ZA: SRG, Path Element = {}", pathElement);
-                    if (getOppPceLink(pathElement, edges, allPceLinks).getlinkType() != OpenroadmLinkType.DROPLINK) {
-                        LOG.error("Error processing Node {} for which input link {} is not a DROPLINK Type",
-                            currentNode.getNodeId(), pathElement);
-                    }
-                    PceLink pceLink = getOppPceLink(pathElement + 1, edges, allPceLinks);
-                    LOG.info("loop of check OSNR direction ZA: SRG, path Element = {} CD on preceeding link {} = {} ps",
-                        pathElement, pathElement + 1, pceLink.getcd());
-                    calcDropContrib(cu, signal, currentNode, pceLink);
-                    double calcOnsr = signal.get("calcOnsrLin").doubleValue();
-                    if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
-                        return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                    }
-                    // If SRG is not the first or the second element of the Path, it is the DROP
-                    // side.
-                    // After accumulated degradations are calculated, we also need to calculate
-                    // resulting OSNR in dB to pass it to the method that verifies end Xponder
-                    // performances are compatible with degradations experienced on the path
-                    try {
-                        calcOnsrdB = getOsnrDbfromOnsrLin(calcOnsr);
-                        LOG.info("checkOSNR loop, last SRG osnr is {} dB", calcOnsrdB);
-                        LOG.info("Loop Path Element = {}, DROP, calcOnsrdB= {}", pathElement, calcOnsrdB);
-                    } catch (ArithmeticException e) {
-                        LOG.debug("In checkOSNR: OSNR is equal to 0 and the number of links is: {}",
-                            path.getEdgeList().size(), e);
-                        return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
-                    }
-                    break;
-                case DEGREE:
-                    if (nextNode.getORNodeType() != OpenroadmNodeType.DEGREE) {
-                        //This is the case of DROP, ROADM degree is not considered
+                        // WSS-CTP NNI port but where the wavelength is immediately extracted.
+                        // The WSS contribution is calculated on the drop link
                         break;
                     }
                     LOG.info("loop of check OSNR direction ZA: DEGREE, Path Element = {}", pathElement);
-                    calcBypassContrib(cu, signal, currentNode, nextNode,
-                        getOppPceLink(pathElement, edges, allPceLinks),
-                        getOppPceLink(pathElement - 2, edges, allPceLinks));
-                    double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
-                    LOG.debug("Loop Path Element = {}, DEGREE, calcOnsrdB= {}",
+                    LOG.info("loop of check OSNR direction ZA: DEGREE, Path Element = {} followingEdge = {}",
+                        pathElement, followingEdge);
+                    if (edges.get(pathElement - 1).link().getlinkType().equals(OpenroadmLinkType.EXPRESSLINK)
+                            && nextNode.getORNodeType().equals(OpenroadmNodeType.DEGREE)) {
+                        // Consider that PwrIn has been optimized to -10 dBm (best condition for noise mask)
+                        LOG.info("loop of check OSNR direction ZA: callBypassContrib with currentnode = {}"
+                            + "nextNode = {}", currentNode, nextNode);
+                        LOG.info("loop of check OSNR direction ZA: callBypassContrib with pceLink1 = {}",
+                            getOppPceLink(pathElement - 1, edges, allPceLinks));
+                        LOG.info("loop of check OSNR direction ZA: callBypassContrib with directpceLink0 = {} ",
+                            followingEdge.link());
+                        LOG.info("loop of check OSNR direction ZA: callBypassContrib with pceLink0.oppositeLinkId= {} ",
+                            followingEdge.link().getOppositeLinkId());
+                        LOG.info("loop of check OSNR  ZA: callBypassContrib with UUID(pceLink0.oppositeLinkId)= {} ",
+                            new Uuid(UUID.nameUUIDFromBytes(followingEdge.link().getOppositeLinkId()
+                                .getBytes(StandardCharsets.UTF_8)).toString()));
+                        LOG.info("loop of check OSNR direction ZA: callBypassContrib with oppositepceLink0 = {} ",
+                            getOppositePceLink(followingEdge.link(), allPceLinks));
+                        pceLink = getOppositePceLink(followingEdge.link(), allPceLinks);
+                        signal.put("pwrOut", Double.valueOf(-10.0) + pceLink.getspanLoss());
+                        calcBypassContrib(cu, signal, currentNode, nextNode,
+                            getOppositePceLink(followingEdge.link(), allPceLinks),
+                            getOppPceLink(pathElement - 1, edges, allPceLinks));
+                        double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
+                        LOG.info("Loop pathElement= {}, DEGREE, calcOnsrdB= {}",
                             pathElement, getOsnrDbfromOnsrLin(calcOnsrLin));
-                    if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
-                        return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
+                            return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
+                        LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
+                            + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
+                            signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
+                            getOsnrDbfromOnsrLin(calcOnsrLin));
+                        // This is the case of Cross-domain interconnection where the interco is provided through a
+                        // WSS-TTP NNI port : decrement pathElement so that in next step we will not point to Degree2
+                        //  but exit loop.
+                        pathElement--;
+                    } else if (edges.get(pathElement - 1).link().getlinkType().equals(OpenroadmLinkType.ROADMTOROADM)
+                            && nextNode.getORNodeType().equals(OpenroadmNodeType.DEGREE)) {
+                        // This is the case of Cross-domain interconnection where the interco is provided through a
+                        // WSS-CTP NNI port : The Express contribution has been accounted on precedent subpath.
+                        // decrement pathElement so that in next step we will not point to Degree2
+                        // but exit loop. Also need to set bypassDegree to -1 so that in next loop we point to the first
+                        // regular degree
+                        pathElement--;
+                        bypassDegree = -1;
                     }
-                    // increment pathElement so that in next step we will not point to Degree2 but
-                    // next node
-                    pathElement--;
-                    LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
-                        + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
-                        signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
-                        getOsnrDbfromOnsrLin(calcOnsrLin));
                     break;
-                case XPONDER:
-                    LOG.debug("loop of check OSNR direction AZ: XPDR, Path Element = {}", pathElement);
-                    LOG.error("unsupported back to back transponder configuration");
-                    return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
-                        .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
                 default:
                     LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain");
             }
         }
+        if (vertices.size() - 3 - bypassDegree > 1) {
+            for (int pathElement = vertices.size() - 3 - bypassDegree; pathElement > 0; pathElement--) {
+                PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(pathElement)));
+                PceNode nextNode = allPceNodes.get(new NodeId(vertices.get(pathElement - 1)));
+                LOG.debug("loop of check OSNR direction ZA: Path Element = {}", pathElement);
+                switch (currentNode.getORNodeType()) {
+                    case SRG:
+                        LOG.debug("loop of check OSNR direction ZA: SRG, Path Element = {}", pathElement);
+                        if (getOppPceLink(pathElement, edges, allPceLinks).getlinkType()
+                                != OpenroadmLinkType.DROPLINK) {
+                            LOG.error("Error processing Node {} for which input link {} is not a DROPLINK Type",
+                                currentNode.getNodeId(), pathElement);
+                        }
+                        PceLink pceLink = getOppPceLink(pathElement + 1, edges, allPceLinks);
+                        LOG.info("loop of check OSNR direction ZA: SRG, path Element = {} CD on preceeding link {} "
+                            + "= {} ps", pathElement, pathElement + 1, pceLink.getcd());
+                        calcDropContrib(cu, signal, currentNode, pceLink);
+                        double calcOnsr = signal.get("calcOnsrLin").doubleValue();
+                        if (calcOnsr == Double.NEGATIVE_INFINITY || calcOnsr == Double.POSITIVE_INFINITY) {
+                            return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
+                        // If SRG is not the first or the second element of the Path, it is the DROP
+                        // side.
+                        // After accumulated degradations are calculated, we also need to calculate
+                        // resulting OSNR in dB to pass it to the method that verifies end Xponder
+                        // performances are compatible with degradations experienced on the path
+                        try {
+                            calcOnsrdB = getOsnrDbfromOnsrLin(calcOnsr);
+                            LOG.info("checkOSNR loop, last SRG osnr is {} dB", calcOnsrdB);
+                            LOG.info("Loop Path Element = {}, DROP, calcOnsrdB= {}", pathElement, calcOnsrdB);
+                        } catch (ArithmeticException e) {
+                            LOG.debug("In checkOSNR: OSNR is equal to 0 and the number of links is: {}",
+                                path.getEdgeList().size(), e);
+                            return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
+                        break;
+                    case DEGREE:
+                        if (nextNode.getORNodeType() != OpenroadmNodeType.DEGREE) {
+                            //This is the case of DROP, ROADM degree is not considered
+                            break;
+                        }
+                        LOG.info("loop of check OSNR direction ZA: DEGREE, Path Element = {}", pathElement);
+                        calcBypassContrib(cu, signal, currentNode, nextNode,
+                            getOppPceLink(pathElement, edges, allPceLinks),
+                            pathElement - 2 >= 0
+                                ? getOppPceLink(pathElement - 2, edges, allPceLinks)
+                                : getOppositePceLink(precedingEdge.link(), allPceLinks)
+                        );
+                        double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
+                        LOG.debug("Loop Path Element = {}, DEGREE, calcOnsrdB= {}",
+                                pathElement, getOsnrDbfromOnsrLin(calcOnsrLin));
+                        if (calcOnsrLin == Double.NEGATIVE_INFINITY || calcOnsrLin == Double.POSITIVE_INFINITY) {
+                            return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                                .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                        }
+                        // decrement pathElement so that in next step we will not point to Degree2 but
+                        // next node
+                        pathElement--;
+                        LOG.info("Accumulated degradations in the path including ROADM {} + {} are CD: {}; PMD2: "
+                            + "{}; Pdl2 : {}; ONSRdB : {}", currentNode.getNodeId(), nextNode.getNodeId(),
+                            signal.get("calcCd"), signal.get("calcPmd2"), signal.get("calcPdl2"),
+                            getOsnrDbfromOnsrLin(calcOnsrLin));
+                        break;
+                    case XPONDER:
+                        LOG.debug("loop of check OSNR direction AZ: XPDR, Path Element = {}", pathElement);
+                        LOG.error("unsupported back to back transponder configuration");
+                        return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(-1.0)
+                            .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
+                    default:
+                        LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain");
+                }
+            }
+        }
+
         double margin = 0;
         double rxosnr = 0.0;
-        String xpdrOperationalMode = "";
         PceNode currentNode = allPceNodes.get(new NodeId(vertices.get(0)));
         LOG.debug("loop of check OSNR direction ZA: Path Element = 0");
         switch (currentNode.getORNodeType()) {
@@ -1056,9 +1209,15 @@ public class PostAlgoPathValidator {
                 // degrees has been accounted in previous loop. There is nothing more to do.
                 // If the interconnection is done through a WSS-CTP-NNI port we need to account for degradation
                 //  according to the WSS EXPRESS RX Specification.
+                if (edges.get(0).link().getlinkType() == OpenroadmLinkType.EXPRESSLINK
+                        || edges.get(0).link().getlinkType() == OpenroadmLinkType.ADDLINK) {
+                    break;
+                }
                 LOG.info("loop of check OSNR direction AZ: DEGREE, Path Element = {}", 0);
-                calcBypassContrib(cu, signal, currentNode, null, edges.get(1).link(),
-                    followingEdge.link());
+                // TODO: Will need to update to specific Bypass contrib calculation based on WSS-NNI specification
+                // (in construction in OR MSA)
+                calcBypassContrib(cu, signal, currentNode, null, edges.get(0).link(),
+                    getOppositePceLink(precedingEdge.link(), allPceLinks));
                 double calcOnsrLin = signal.get("calcOnsrLin").doubleValue();
                 LOG.debug("Loop pathElement= {}, DEGREE, calcOnsrdB= {}", 0,
                     getOsnrDbfromOnsrLin(calcOnsrLin));
@@ -1070,8 +1229,8 @@ public class PostAlgoPathValidator {
             default:
                 LOG.error("PostAlgoPathValidator.CheckOSNR : unsupported resource type in the path chain last element");
         }
-        LOG.info("- In checkOSNR: accumulated CD = {} ps, PMD = {} ps, PDL = {} dB, and resulting OSNR calcOnsrdB = {} "
-            + "dB and ONSR dB exterapolated from calcosnrlin = {} including non linear contributions",
+        LOG.info("-CheckOSNRza: accumulated CD = {} ps, PMD = {} ps, PDL = {} dB, and resulting OSNR calcOnsrdB = {} "
+            + "dB and ONSR dB extrapolated from calcosnrlin = {} including non linear contributions",
             signal.get("calcCd"), Math.sqrt(signal.get("calcPmd2").doubleValue()),
             Math.sqrt(signal.get("calcPdl2").doubleValue()), calcOnsrdB,
             getOsnrDbfromOnsrLin(signal.get("calcOnsrLin").doubleValue()));
@@ -1082,6 +1241,7 @@ public class PostAlgoPathValidator {
                     .scaleTo(3));
         }
         ztoaImpBldr
+            .setXponderOperationalMode(xpdrOperationalMode)
             .setAccumulatedCd(Decimal64.valueOf(new BigDecimal(signal.get("calcCd"))
                 .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3))
             .setAccumulatedPmd2(Decimal64.valueOf(new BigDecimal(signal.get("calcPmd2"))
@@ -1096,9 +1256,9 @@ public class PostAlgoPathValidator {
             .setMargin(Decimal64.valueOf(new BigDecimal(margin).setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
         LOG.info("Building ZtoAImpairmentBuilder {}", ztoaImpBldr);
 
-        if (!transponderPresent) {
-            LOG.info("No transponder in the path, User shall check from CD, PMD, and OSNR values provided "
-                + "that optical tunnel degradations are compatible with external transponder performances");
+        if (!transponderPresent || precedingEdge != null || followingEdge != null) {
+            LOG.info("At least one end not equiped with transponder, User shall check from CD, PMD, and OSNR values"
+                + " provided that optical tunnel degradations are compatible with external transponder performances");
             return ztoaImpBldr.setMargin(Decimal64.valueOf(new BigDecimal(0.0)
                 .setScale(3, RoundingMode.HALF_EVEN)).scaleTo(3));
         }
@@ -1126,6 +1286,19 @@ public class PostAlgoPathValidator {
     private PceLink getOppPceLink(Integer pathEltNber, List<PceGraphEdge> edges,
             Map<LinkId, PceLink> allPceLinks) {
         return allPceLinks.get(new LinkId(edges.get(pathEltNber).link().getOppositeLinkId()));
+    }
+
+    private PceLink getOppositePceLink(PceLink link, Map<LinkId, PceLink> allPceLinks) {
+        PceLink oppLink = allPceLinks.get(new LinkId(link.getOppositeLinkId()));
+        // In the case of 2nd step of cross-domain path computation, followingEdge and preceding Edge are computed from
+        // the OR topology where linkId correspond to names. But in the 2nd step, AllPceLink owns links from tapi domain
+        // where link ID are the UUID computed from the names. Thus, if we don't find the Id as the key, we try with the
+        // UUID computed from the name that corresponds to the linkId of the interdomain link in the TAPI domain.
+        if (oppLink == null) {
+            oppLink = allPceLinks.get(new LinkId(
+                UUID.nameUUIDFromBytes(link.getOppositeLinkId().getBytes(StandardCharsets.UTF_8)).toString()));
+        }
+        return oppLink;
     }
 
     private String getXpdrOpMode(String nwTpId, String vertice, int pathElement, PceNode currentNode,
@@ -1180,7 +1353,6 @@ public class PostAlgoPathValidator {
     private double getLastXpdrMargin(
             CatalogUtils cu, Map<String, Double> signal,
             String nwTpId, String serviceType, PceNode currentNode, String vertice, int pathElement) {
-        LOG.debug("Loop Path Element = {}, Step5.1, XPDR, tries calculating Margin, just before call", pathElement);
         // Check that accumulated degradations are compatible with TSP performances
         // According to OpenROADM spec :
         // margin = cu.getPceRxTspParameters(opMode, calcCd, Math.sqrt(calcPmd2), Math.sqrt(calcPdl2),
@@ -1231,6 +1403,7 @@ public class PostAlgoPathValidator {
     private void calcDropContrib(
             CatalogUtils cu, Map<String, Double> signal, PceNode currentNode, PceLink pceLink) {
         //calculation of the SRG contribution for Drop
+        LOG.info("calcDropContrib : input calcOnsrLin = {}", signal.get("calcOnsrLin"));
         calcLineDegradation(cu, signal, pceLink);
         Map<String, Double> impairments = cu.getPceRoadmAmpParameters(
             CatalogConstant.CatalogNodeType.DROP,
@@ -1249,6 +1422,7 @@ public class PostAlgoPathValidator {
                 "calcPmd2", impairments.get("DGD2"),
                 "calcPdl2", impairments.get("PDL2"),
                 "calcOnsrLin", impairments.get("ONSRLIN")));
+        LOG.info("calcDropContrib : output calcOnsrLin = {}", signal.get("calcOnsrLin"));
     }
 
     private void calcAddContrib(
@@ -1258,6 +1432,8 @@ public class PostAlgoPathValidator {
         // If the operational mode of the ADD/DROP MUX is not consistent or is not declared in the topology (Network TP)
         // Operational mode is set by default to standard opMode for ADD/DROP SRGs
         CatalogNodeType cnt = CatalogConstant.CatalogNodeType.ADD;
+        LOG.info("CalcAddContrib with spanloss = {}, spacing = {}, power correction = {}",
+            pceLink.getspanLoss(), signal.get("spacing"), pceLink.getpowerCorrection());
         double pwrOut = cu.getPceRoadmAmpOutputPower(
                 cnt, srgMode, pceLink.getspanLoss(), signal.get("spacing").doubleValue(), pceLink.getpowerCorrection());
         //calculation of the SRG contribution either for Add and Drop
@@ -1272,6 +1448,7 @@ public class PostAlgoPathValidator {
                 "calcPdl2", impairments.get("PDL2"),
                 "calcOnsrLin", impairments.get("ONSRLIN"),
                 "pwrOut", Double.valueOf(pwrOut)));
+        LOG.info("CalcAddContrib with signal = {}", signal);
     }
 
     private void calcBypassContrib(CatalogUtils cu, Map<String, Double> signal,
@@ -1310,6 +1487,7 @@ public class PostAlgoPathValidator {
         }
 
         if (pceLink0.getlinkType().equals(OpenroadmLinkType.ROADMTOROADM)) {
+            LOG.info("CalcBypassContrib : calling calcLineDegradation for link = {}", pceLink0);
             calcLineDegradation(cu, signal, pceLink0);
         }
         if (nextNode != null && cnt.equals(CatalogConstant.CatalogNodeType.EXPRESS)) {
@@ -1339,6 +1517,7 @@ public class PostAlgoPathValidator {
                     "calcPdl2", impairments.get("PDL2"),
                     "calcOnsrLin", impairments.get("ONSRLIN"),
                     "pwrOut", Double.valueOf(pwrOut)));
+            LOG.info("CalcBypassContrib : signal = {}", signal);
         } else {
             // These are the cross domain use cases (first or last Node) where the interconnection is provided on
             // a WSS-NNI port
@@ -1442,7 +1621,7 @@ public class PostAlgoPathValidator {
             LOG.debug("Node {}: version is {}, mc-capabilities: {}",pceNode.getNodeId(), pceNodeVersion, mcCapability);
         }
 
-        LOG.info("Available bitset on nodes: {}", result);
+        LOG.debug("Available bitset on nodes: {}", result);
 
         if (result.isEmpty()) {
             subscriber.error("No frequencies available");
@@ -1455,7 +1634,7 @@ public class PostAlgoPathValidator {
                 GridConstant.START_EDGE_FREQUENCY_THZ,
                 GridConstant.EFFECTIVE_BITS);
 
-        LOG.info("Available bitset on nodes supported by McCapabilities: {}", result);
+        LOG.debug("Available bitset on nodes supported by McCapabilities: {}", result);
 
         if (result.isEmpty()) {
             subscriber.error("No frequencies available (restricted by McCapabilities)");

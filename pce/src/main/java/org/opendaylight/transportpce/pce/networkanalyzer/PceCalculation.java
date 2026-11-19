@@ -193,7 +193,7 @@ public class PceCalculation {
 
     public void retrievePceNetwork() {
 
-        LOG.debug("In PceCalculation retrieveNetwork");
+        LOG.debug("In PceCalculation retrieveNetwork, with pceOperMode = {}", pceOperMode);
 
         Subscriber subscriber = new EventSubscriber();
 
@@ -361,7 +361,7 @@ public class PceCalculation {
                         String val2 = l2.getSource() != null ? l2.getSource().getSourceTp().getValue() : "";
                         return val1.compareTo(val2);
                     }).collect(Collectors.toList());
-            LOG.info("allLinks {}", allLinks);
+            LOG.debug("allLinks {}", allLinks);
         }
         if (allNodes == null || allNodes.isEmpty()) {
             LOG.error("PceCalculation:readMdSal: no nodes ");
@@ -532,6 +532,7 @@ public class PceCalculation {
                     }
                     return false;
                 }
+                LOG.debug("PceCalculation:analyzeNw : validating links");
                 for (Link link : allLinks) {
                     validateLink(link);
                 }
@@ -642,7 +643,7 @@ public class PceCalculation {
                 // debug prints
                 LOG.debug("PceCalculation:analyzeTapiNw : azSrgs size = {}", azSrgs.size());
                 for (NodeId srg : azSrgs) {
-                    LOG.debug("PceCalculation:analyzeTapiNw : A/Z Srgs SRG = {}", srg.getValue());
+                    LOG.info("PceCalculation:analyzeTapiNw : A/Z Srgs SRG = {}", srg.getValue());
                 }
                 LOG.debug("PceCalculation:analyzeTapiNw : entering Add/dropLink Filtering");
                 for (PceTapiLink link : addTapiLinks) {
@@ -664,7 +665,7 @@ public class PceCalculation {
                         .findFirst().orElseThrow().getValue());
                 }
 
-                LOG.debug("PceCalculation:analyzeTapiNw : allPceNodes {}", allPceNodes);
+                LOG.info("PceCalculation:analyzeTapiNw : allPceNodes {}", allPceNodes);
 
                 if (aendPceNode == null || zendPceNode == null) {
                     LOG.error("analyzeNw: Error in reading nodes: A or Z do not present in the network");
@@ -689,6 +690,9 @@ public class PceCalculation {
         LOG.info("analyzeNw: allPceLinks {}",
             allPceLinks.entrySet().stream().map(Map.Entry::getValue).collect(Collectors.toList()).stream()
             .map(PceLink::toString).collect(Collectors.toList()));
+        LOG.info("analyzeNw: allPceLinks oppositeLinkID {}",
+            allPceLinks.entrySet().stream().map(Map.Entry::getValue).collect(Collectors.toList()).stream()
+            .map(pcel -> pcel.getOppositeLinkId()).collect(Collectors.toList()));
         String displayString = "";
         for (Map.Entry<LinkId, PceLink> entry : allPceLinks.entrySet()) {
             PceTapiLink link = (PceTapiLink)entry.getValue();
@@ -736,7 +740,7 @@ public class PceCalculation {
 
         // remove the SRG from PceNodes, as it is not directly connected to A/Z
         allPceNodes.remove(nodeId);
-        LOG.debug("PceCalculation:analyzeTapiNw : SRG removed {}", nodeId.getValue());
+        LOG.debug("PceCalculation:analyzeNw : SRG removed {}", nodeId.getValue());
 
         return false;
     }
@@ -816,7 +820,7 @@ public class PceCalculation {
         // that should have identified Source and Dest.
         allPceLinks.put(new LinkId(pcelink.getLinkId()), pcelink);
         allPceNodes.get(sourceNodeId).addOutgoingLink(pcelink);
-        LOG.info("analyzeTapiNw828: Express_LINK added to source and to allPceLinks {}", pcelink.getLinkId());
+        LOG.info("analyzeNw828: Express_LINK added to source and to allPceLinks {}", pcelink.getLinkId());
         return true;
     }
 
@@ -847,6 +851,7 @@ public class PceCalculation {
             return false;
         }
 
+        LOG.debug("validateLink: calling processPceLink for {} ", link);
         switch (serviceLayer) {
             case PceSendingPceRPCs.SERVICE_LAYER_PHOTONIC:
                 return processPceLink(link, sourceId, destId, source, dest);
@@ -1011,6 +1016,15 @@ public class PceCalculation {
             nodeVersion = mappingUtils.getOpenRoadmVersion(deviceNodeId);
         } else if (mappingUtils.getOpenConfigVersion(deviceNodeId) != null) {
             nodeVersion = mappingUtils.getOpenConfigVersion(deviceNodeId);
+        } else if (deviceNodeId.equals("TAPI-SBI-ABS-NODE")) {
+            nodeVersion = "TAPI";
+            McCapability mcCap = mcCapabilities(deviceNodeId, new NodeId("TAPI-SBI-ABS-NODE"));
+            LOG.info("PceCalculation:validateNode : set version to TAPI for TAPI-SBI-ABS-NODE");
+            PceOpticalNode pceNode = new PceOpticalNode(deviceNodeId, this.serviceType, null, node,
+                OpenroadmNodeType.ROADM, nodeVersion, mcCap);
+            allPceNodes.put(new NodeId(deviceNodeId), pceNode);
+            LOG.info("PceCalculation:validateNode : TAPI-SBI-ABS-NODE node is saved as potential candidate");
+            return;
         } else {
             LOG.warn("PceCalculation:validateNode ; Unmanaged node {} which is of neither OpenROADM nor OpenConfig"
                 + " managed version", deviceNodeId);
@@ -1161,7 +1175,7 @@ public class PceCalculation {
         }
         for (Map.Entry<Uuid, PceTapiOpticalNode> pceTapiOptNode : ptonMap.entrySet()) {
             allPceNodes.put(new NodeId(pceTapiOptNode.getKey().getValue()), pceTapiOptNode.getValue());
-            LOG.debug("PceCalculation:validateTapiNode : node {} is saved", pceTapiOptNode.getValue().getNodeId());
+            LOG.info("PceCalculation:validateTapiNode : node {} is saved", pceTapiOptNode.getValue().getNodeId());
         }
     }
 
@@ -1420,6 +1434,7 @@ public class PceCalculation {
         }
         switch (openroadmNodeType) {
             case SRG:
+            case DEGREE:
                 //TODO: implement portPreference
                 //  pceNode.initSrgTps(portPreference);
                 // For SRGs the nodeId of the SRG has only a PCE significance since the ROADMs are disaggregated
@@ -1431,19 +1446,31 @@ public class PceCalculation {
                 // decomposition of the initial demand by an orchestration function to be developed.
                 // Thus, we never consider in the TAPI Pce that a SRG could be an endpoint.
                 this.azSrgs.add(nodeId);
+                if (tapiNodeIsValidEnd(nodeId.toString(), pceNode, true)) {
+                    this.aendPceNode = pceNode;
+                    LOG.info("PceCalculation:endTapiPceNode : Node {} identified as AEND Node",
+                        pceNode.getNodeId().getValue());
+                    return true;
+                }
+                if (tapiNodeIsValidEnd(nodeId.toString(), pceNode, false)) {
+                    this.zendPceNode = pceNode;
+                    LOG.info("PceCalculation:endTapiPceNode : Node {} identified as ZEND Node",
+                        pceNode.getNodeId().getValue());
+                    return true;
+                }
                 break;
             case XPONDER:
                 LOG.info("endTapiPceNode 1317: Xponder pceNodeId {}", pceNode.getNodeId().getValue());
                 LOG.info("endTapiPceNode 1318: Xponder pceNodeUuid {}", pceNode.getNodeUuid().getValue());
                 LOG.info("endTapiPceNode 1319: Input.serviceAend nodeId {}", this.input.getServiceAEnd().getNodeId());
                 LOG.info("endTapiPceNode 1320: Input.serviceZend nodeId {}", this.input.getServiceZEnd().getNodeId());
-                if (tapiXpdrIsValidEnd(nodeId.toString(), pceNode, true)) {
+                if (tapiNodeIsValidEnd(nodeId.toString(), pceNode, true)) {
                     this.aendPceNode = pceNode;
                     LOG.info("PceCalculation:endTapiPceNode : Node {} identified as AEND Node",
                         pceNode.getNodeId().getValue());
                     return true;
                 }
-                if (tapiXpdrIsValidEnd(nodeId.toString(), pceNode, false)) {
+                if (tapiNodeIsValidEnd(nodeId.toString(), pceNode, false)) {
                     this.zendPceNode = pceNode;
                     LOG.info("PceCalculation:endTapiPceNode : Node {} identified as ZEND Node",
                         pceNode.getNodeId().getValue());
@@ -1457,7 +1484,7 @@ public class PceCalculation {
         return true;
     }
 
-    private Boolean tapiXpdrIsValidEnd(String nodeId, PceNode pcenode, boolean isaend) {
+    private Boolean tapiNodeIsValidEnd(String nodeId, PceNode pcenode, boolean isaend) {
 
         List<String> potIdList = pcenode.getListOfNep()
             .stream().map(BasePceNep::getNepCepUuid).collect(Collectors.toList())
@@ -1472,7 +1499,8 @@ public class PceCalculation {
             if (this.input.getServiceAEnd().getNodeId() != null
                     && (this.input.getServiceAEnd().getNodeId().equals(nodeId)
                         || this.input.getServiceAEnd().getNodeId().equals(pcenode.getNodeId().getValue())
-                        || this.input.getServiceAEnd().getNodeId().equals(pcenode.getNodeUuid().getValue()))
+                        || this.input.getServiceAEnd().getNodeId().equals(pcenode.getNodeUuid().getValue())
+                        || this.input.getServiceAEnd().getNodeId().equals(pcenode.getSupClliNodeId()))
                     || this.input.getServiceAEnd().getClli() != null
                         && (this.input.getServiceAEnd().getClli().equals(nodeId)
                         || this.input.getServiceAEnd().getClli().equals(pcenode.getNodeId().getValue())
@@ -1495,7 +1523,7 @@ public class PceCalculation {
                         pcenode.getNodeId().getValue());
                     return true;
                 }
-                LOG.debug("PceCalculation:tapiXpdrIsValidEnd : Node {} is  not valid as AEND Node (port not found)",
+                LOG.debug("PceCalculation:tapiNodeIsValidEnd : Node {} is  not valid as AEND Node (port not found)",
                     pcenode.getNodeId().getValue());
                 return false;
             }
@@ -1503,7 +1531,8 @@ public class PceCalculation {
             if (this.input.getServiceZEnd().getNodeId() != null
                     && (this.input.getServiceZEnd().getNodeId().equals(nodeId)
                         || this.input.getServiceZEnd().getNodeId().equals(pcenode.getNodeId().getValue())
-                        || this.input.getServiceZEnd().getNodeId().equals(pcenode.getNodeUuid().getValue()))
+                        || this.input.getServiceZEnd().getNodeId().equals(pcenode.getNodeUuid().getValue())
+                        || this.input.getServiceZEnd().getNodeId().equals(pcenode.getSupClliNodeId()))
                     || this.input.getServiceZEnd().getClli() != null
                         && (this.input.getServiceZEnd().getClli().equals(nodeId)
                         || this.input.getServiceZEnd().getClli().equals(pcenode.getNodeId().getValue())
@@ -1526,12 +1555,12 @@ public class PceCalculation {
                         pcenode.getNodeId().getValue());
                     return true;
                 }
-                LOG.debug("PceCalculation:tapiXpdrIsValidEnd : Node {} is  not valid as ZEND Node (port not found)",
+                LOG.debug("PceCalculation:tapiNodeIsValidEnd : Node {} is  not valid as ZEND Node (port not found)",
                     pcenode.getNodeId().getValue());
                 return false;
             }
         }
-        LOG.debug("PceCalculation:tapiXpdrIsValidEnd: Node {} is  not valid )", pcenode.getNodeId().getValue());
+        LOG.debug("PceCalculation:tapiNodeIsValidEnd: Node {} is  not valid )", pcenode.getNodeId().getValue());
         return false;
     }
 
@@ -1962,6 +1991,12 @@ public class PceCalculation {
     private McCapability mcCapabilities(String deviceNodeId, NodeId nodeId) {
         // nodeId: openroadm-topology level node
         // deviceNodeId: openroadm-network level node
+        if (deviceNodeId.equals("TAPI-SBI-ABS-NODE")) {
+            return new InterfaceMcCapability(nodeId.getValue(), BigDecimal.valueOf(6.25), 1, 100,
+                BigDecimal.valueOf(6.25),
+                McCapabilityRange.from(null, null, GridConstant.GRANULARITY, GridConstant.START_EDGE_FREQUENCY_THZ,
+                        GridConstant.EFFECTIVE_BITS));
+        }
         List<McCapabilities> mcCapabilities = mappingUtils.getMcCapabilitiesForNode(deviceNodeId);
         String[] params = nodeId.getValue().split("-");
         // DEGx or SRGx or XPDRx

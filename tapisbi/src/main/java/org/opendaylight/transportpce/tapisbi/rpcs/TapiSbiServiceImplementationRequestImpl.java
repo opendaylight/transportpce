@@ -8,6 +8,7 @@
 package org.opendaylight.transportpce.tapisbi.rpcs;
 
 import com.google.common.util.concurrent.ListenableFuture;
+import java.util.concurrent.ExecutionException;
 import org.opendaylight.transportpce.tapisbi.renderer.TapiSbiRendererOperations;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequest;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequestInput;
@@ -35,7 +36,16 @@ public class TapiSbiServiceImplementationRequestImpl implements TapiSbiServiceIm
         LOG.info("Calling RPC service impl request {}", serviceName);
         // TODO: provide implementation of this RPC
         LOG.debug("TapiSbiServiceImplementationRequest invoked leveraging {}", tapiSbiRendererOperation.getClass());
+        TapiSbiServiceImplementationRequestOutput output = null;
+        try {
+            output = this.tapiSbiRendererOperation.serviceImplementation(input, false).get();
+        } catch (InterruptedException | ExecutionException e) {
+            LOG.error("RPC service implementation failed !", e);
+            Thread.currentThread().interrupt();
+        }
 
-        return RpcResultBuilder.success(new TapiSbiServiceImplementationRequestOutputBuilder().build()).buildFuture();
+
+        return RpcResultBuilder.success(new TapiSbiServiceImplementationRequestOutputBuilder(output).build())
+            .buildFuture();
     }
 }

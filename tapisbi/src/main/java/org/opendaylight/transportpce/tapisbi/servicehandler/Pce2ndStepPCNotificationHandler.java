@@ -16,14 +16,15 @@ import org.opendaylight.mdsal.binding.api.NotificationPublishService;
 import org.opendaylight.mdsal.binding.api.NotificationService.CompositeListener;
 import org.opendaylight.transportpce.common.OperationResult;
 import org.opendaylight.transportpce.pce.orchestrator.PceCrossDomainPathAggregator;
-import org.opendaylight.transportpce.pce.service.PathComputationService;
 import org.opendaylight.transportpce.servicehandler.ModelMappingUtils;
 import org.opendaylight.transportpce.servicehandler.ServiceInput;
 import org.opendaylight.transportpce.servicehandler.service.ServiceDataStoreOperations;
+import org.opendaylight.transportpce.tapisbi.listener.TapiSbiRendererNotificationHandler;
 import org.opendaylight.transportpce.tapisbi.renderer.TapiSbiRendererOperations;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestOutputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.SecondStepHybridPcResult;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.AggregatedPathDescription;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.CrossDomainService;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.aggregated.path.description.CdServicePathDescription;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.aggregated.path.description.CdServicePathDescriptionKey;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.service.path.rpc.result.PathDescription;
@@ -31,6 +32,7 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev26
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequestInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiServiceImplementationRequestOutput;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.state.types.rev191129.State;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInput;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.service.list.Services;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.DomainTypeEnum;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.RpcStatusEx;
@@ -40,48 +42,37 @@ import org.opendaylight.yang.gen.v1.nbi.notifications.rev230728.PublishNotificat
 import org.opendaylight.yang.gen.v1.nbi.notifications.rev230728.notification.process.service.ServiceAEndBuilder;
 import org.opendaylight.yang.gen.v1.nbi.notifications.rev230728.notification.process.service.ServiceZEndBuilder;
 import org.opendaylight.yangtools.yang.common.Uint8;
-import org.osgi.service.component.annotations.Activate;
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 
-@Component
 public class Pce2ndStepPCNotificationHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(Pce2ndStepPCNotificationHandler.class);
     private static final String PUBLISHER = "PceListener";
 
-//    private ServicePathRpcResult servicePathRpcResult;
     private SecondStepHybridPcResult secondStepHybridPcResult;
     private TapiSbiRendererOperations tapiSbiRendererOperations;
     private ServiceDataStoreOperations serviceDataStoreOperations;
-//    private ServiceInput input;
     private Map<Integer, ServiceInput> serviceInputMap = new HashMap<>();
     private NotificationPublishService notificationPublishService;
 
-    @Activate
     public Pce2ndStepPCNotificationHandler(
-//            @Reference RendererServiceOperations rendererServiceOperations,
-            @Reference PathComputationService pathComputationService,
-            @Reference NotificationPublishService notificationPublishService,
-            @Reference ServiceDataStoreOperations serviceDataStoreOperations,
-            @Reference TapiSbiRendererOperations tapiSbiRendererOperations) {
+            NotificationPublishService notificationPublishService,
+            ServiceDataStoreOperations serviceDataStoreOperations,
+            TapiSbiRendererOperations tapiSbiRendererOperations) {
         this.tapiSbiRendererOperations = tapiSbiRendererOperations;
         this.serviceDataStoreOperations = serviceDataStoreOperations;
-//        this.input = null;
         this.notificationPublishService = notificationPublishService;
-//        this.tapiSbiRendererOperations = TapiSbiRendererOperationsImpl;
     }
 
     public CompositeListener getCompositeListener() {
         return new CompositeListener(Set.of(
-            new CompositeListener.Component<>(SecondStepHybridPcResult.class, this::secondStepHybridPcResult)));
+            new CompositeListener.Component<>(SecondStepHybridPcResult.class, this::onSecondStepHybridPcResult)));
         //    new CompositeListener.Component<>(ServicePathRpcResult.class, this::onServicePathRpcResult)));
     }
 
-    private void secondStepHybridPcResult(SecondStepHybridPcResult notification) {
+    private void onSecondStepHybridPcResult(SecondStepHybridPcResult notification) {
         if (comparesecondStepHybridPcResult(notification)) {
             LOG.warn("ServicePathRpcResult already wired !");
             return;
@@ -115,26 +106,37 @@ public class Pce2ndStepPCNotificationHandler {
         }
         AggregatedPathDescription aggPathDescription = secondStepHybridPcResult.getAggregatedPathDescription();
         if (aggPathDescription == null) {
-            LOG.error("'AggregatedPathDescription' parameter is null ");
+            LOG.error("'AggregatedPathDescription' parameter in secondStepHybridPcResult notification is null ");
             return;
         }
-        LOG.info("AggregatedPathDescription gets : {}", secondStepHybridPcResult.getAggregatedPathDescription());
+        CrossDomainService cdService = secondStepHybridPcResult.getCrossDomainService();
+        if (cdService == null) {
+            LOG.error("'CrossDomainService' parameter in secondStepHybridPcResult notification is null ");
+            return;
+        }
+        LOG.info("AggregatedPathDescription gets : {}", aggPathDescription);
+        LOG.info("CrossDomainService gets : {}", cdService);
 
+        buildServiceInputMap();
         if (serviceInputMap == null || serviceInputMap.isEmpty()) {
             LOG.error("Input is null !");
             return;
         }
-        Uint8 tapiServiceId = Uint8.ZERO;
+        LOG.info("ServiceInputMap contains ServiceName {} and new ServiceName {}",
+            this.serviceInputMap.values().stream().map(servInput -> servInput.getServiceName()).toList(),
+            this.serviceInputMap.values().stream().map(servInput -> servInput.getNewServiceName()).toList());
+        LOG.info("ServiceInputMap contains ServiceAends {}",
+            this.serviceInputMap.values().stream().map(servInput -> servInput.getServiceAEnd()).toList());
+        Uint8 tapiServiceId = cdService.getCdServices().entrySet().stream()
+            .filter(serv -> serv.getValue().getTopologyDomain().equals(DomainTypeEnum.TapiSbi)).toList()
+            .iterator().next()
+            .getValue().getCdServiceId();
+
 
         Map<Uint8, PathDescription> pathDescMap = new HashMap<>();
         for (Map.Entry<CdServicePathDescriptionKey, CdServicePathDescription> entry :
                 aggPathDescription.getCdServicePathDescription().entrySet()) {
             Uint8 serviceId = entry.getValue().getCdServiceId();
-            if (!entry.getValue().getCrossDomainService().getCdServices().values().stream()
-                .filter(serv -> serv.getCdServiceId().equals(serviceId))
-                .filter(serv -> serv.getTopologyDomain().equals(DomainTypeEnum.TapiSbi)).toList().isEmpty()) {
-                tapiServiceId = serviceId;
-            }
             PathDescription pathDescription =
                 new PathDescriptionBuilder()
                     .setAToZDirection(entry.getValue().getAToZDirection())
@@ -149,10 +151,15 @@ public class Pce2ndStepPCNotificationHandler {
             // in DataStore (since process is different from regular service)
             for (Map.Entry<Integer, ServiceInput> serviceInputEntry : serviceInputMap.entrySet()) {
                 if (serviceInputEntry.getKey().equals(serviceId.intValue())) {
+//                    if (serviceInputEntry.getKey().equals(serviceId.intValue())
+//                        && !serviceInputEntry.getKey().equals(tapiServiceId.intValue())) {
                     operationResult = this.serviceDataStoreOperations.createService(
                             serviceInputEntry.getValue().getServiceCreateInput());
                     if (!operationResult.isSuccess()) {
                         LOG.error("Service {} not created in datastore !", serviceId);
+                    } else {
+                        LOG.info("Service of Id {} and Name  {} created in datastore !", serviceId,
+                            serviceInputEntry.getValue().getServiceName());
                     }
                     if (!this.serviceDataStoreOperations
                             .createServicePath(
@@ -173,6 +180,9 @@ public class Pce2ndStepPCNotificationHandler {
                             .isSuccess()) {
                         LOG.error("Service Path for service {} not created in datastore!",
                             entry.getKey().getCdServiceId());
+                    } else {
+                        LOG.info("Service Path for service {} created in datastore!",
+                            entry.getKey().getCdServiceId());
                     }
                 }
             }
@@ -180,7 +190,7 @@ public class Pce2ndStepPCNotificationHandler {
 
         // Only launch TapiSbiServiceImplementationRequest for service spanning accross TAPI domain
         // Other sub service creation will be launched from the regular 1step path computation process.
-        PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
+//        PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
         for (Map.Entry<Integer, ServiceInput> entry : serviceInputMap.entrySet()) {
             if (entry.getKey().equals(tapiServiceId.intValue())) {
                 TapiSbiServiceImplementationRequestInput tsir = ModelMappingUtils
@@ -192,10 +202,13 @@ public class Pce2ndStepPCNotificationHandler {
                             .getValue()
                             );
                 LOG.info("Sending tapiSbiServiceImplementation request : {}", tsir);
+
+                TapiSbiRendererNotificationHandler.setServiceInput(entry.getValue());
+                TapiSbiRendererNotificationHandler.setTempService(false);
                 ListenableFuture<TapiSbiServiceImplementationRequestOutput> tsiro =
                     this.tapiSbiRendererOperations.serviceImplementation(tsir, false);
                 LOG.debug("Calling  {}", tsiro.getClass());
-                pcdpa.setIsSecondStepSuccessfullyFinished(true);
+//                pcdpa.setIsSecondStepSuccessfullyFinished(true);
             }
         }
 
@@ -217,7 +230,7 @@ public class Pce2ndStepPCNotificationHandler {
             //TODO is it worth to instantiate the 2 variables above if status is 'Pending' or 'Successful' ?
             switch (secondStepHybridPcResult.getStatus()) {
                 case Failed:
-                    LOG.error("PCE path computation failed !");
+                    LOG.error("PCE path computation failed for service {}!", nbiNotif.getKey());
                     nbiNotification = publishNotificationProcessServiceBuilder
                             .setMessage("ServiceCreate request failed ...")
                             .setResponseFailed("PCE path computation failed !")
@@ -230,7 +243,7 @@ public class Pce2ndStepPCNotificationHandler {
                     returnStatus = false;
                     break;
                 case Successful:
-                    LOG.info("PCE calculation done OK !");
+                    LOG.info("PCE calculation done OK for {} !", nbiNotif.getKey());
                     break;
                 default:
                     LOG.error("PCE path computation returned an unknown RpcStatusEx code {} for {} !",
@@ -337,6 +350,26 @@ public class Pce2ndStepPCNotificationHandler {
         }
     }
 
+    /**
+     * Builds a Map(Integer, ServiceInpu) from Map(Integer, ServiceCreateInput) built in PceCrossDomainPathAggregator.
+     * The Map is used to store the sub-service of Cross-domain Service into the DataStore.
+     *
+     */
+    private void buildServiceInputMap() {
+        Map<Integer, ServiceInput> inputMap = new HashMap<>();
+        PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
+        if (pcdpa.getInputMap() == null || pcdpa.getInputMap().isEmpty()) {
+            LOG.info("Pce2ndStepNotificationHandler : ServiceCreateInputMap built in Cross-domain PC is null or empty");
+            return;
+        }
+        for (Map.Entry<Integer, ServiceCreateInput> entry : pcdpa.getInputMap().entrySet()) {
+            inputMap.put(entry.getKey(), new ServiceInput(entry.getValue()));
+        }
+
+        this.serviceInputMap = inputMap;
+
+    }
+
     @SuppressFBWarnings(
         value = "ES_COMPARING_STRINGS_WITH_EQ",
         justification = "false positives, not strings but real object references comparisons")
@@ -368,10 +401,6 @@ public class Pce2ndStepPCNotificationHandler {
             LOG.warn("Cannot send notification to nbi", e);
             Thread.currentThread().interrupt();
         }
-    }
-
-    public void setInput(Map<Integer, ServiceInput> serviceInput) {
-        this.serviceInputMap = serviceInput;
     }
 
 }

@@ -45,4 +45,12 @@ public interface PathComputationService {
     ListenableFuture<PathComputationRerouteRequestOutput> pathComputationRerouteRequest(
             PathComputationRerouteRequestInput input);
 
+    /**
+     * Set the order of the subGraphpath in a Graphpath.
+     *
+     * @param npathOrder Integer value corresponding to the order of the subPath in the complete GraphPath
+     */
+    void setNpathOrder(Integer npathOrder);
+
+
 }

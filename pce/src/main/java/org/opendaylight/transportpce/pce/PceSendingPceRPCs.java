@@ -38,6 +38,7 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev26
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.service.path.rpc.result.PathDescriptionBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.routing.constraints.rev240329.routing.constraints.HardConstraints;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.AToZDirection;
+import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.CrossDomainService;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.CrossDomainServiceBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ZToADirection;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.PceMetric;
@@ -160,6 +161,7 @@ public class PceSendingPceRPCs {
                 portMapping, endpoints, pceOperMode);
         nwAnalizer.retrievePceNetwork();
         rc = nwAnalizer.getReturnStructure();
+        LOG.info("PceSendingRpc PathComputation with constraints ReturnStructure from PceCalculation = {}", rc);
         String serviceType = nwAnalizer.getServiceType();
         if (!rc.getStatus()) {
             LOG.error("In pathComputationWithConstraints, nwAnalizer: result = {}", rc);
@@ -184,7 +186,7 @@ public class PceSendingPceRPCs {
                 new ServiceFrequency(),
                 GridConstant.GRANULARITY
         );
-        LOG.info("PceGraph ...");
+        LOG.info("PceGraph ... Calling PCE Graph, with is2ndStepHybrid = {}", isSecondStepHybridPC);
 
         PceGraph graph = new PceGraph(nwAnalizer.getaendPceNode(), nwAnalizer.getzendPceNode(),
             nwAnalizer.getAllPceNodes(), nwAnalizer.getAllPceLinks(), hardConstraints,
@@ -225,13 +227,15 @@ public class PceSendingPceRPCs {
         rc = description.getReturnStructure();
         PceCrossDomainPathAggregator pcdpa = PceCrossDomainPathAggregator.getInstance();
         if (isSecondStepHybridPC) {
-            LOG.info("PcePathDescription ...Building Cross-Domain Service container to store info on cd-sub-services");
-            pcdpa.buildCdService(kpathorder);
-            rc.setCrossDomainService(new CrossDomainServiceBuilder()
-                    .setCdServices(pcdpa.buildCdService(kpathorder))
-                    .build());
+            LOG.info("PcePathDescription999..Building Cross-Domain Service container to store info on cd-sub-services,"
+                + " with kpathorder = {}", kpathorder);
+            CrossDomainServiceBuilder cdsBldr = new CrossDomainServiceBuilder()
+                .setCdServices(pcdpa.buildCdService(kpathorder));
+            LOG.info("PcePathDescription999 ...Cross-Domain Service container = {}", cdsBldr.build());
+            rc.setCrossDomainService(cdsBldr.build());
 
         }
+        LOG.info("PcePathDescription999 ...PceResult CD Service = {}", rc.getCrossDomainService());
         if (!rc.getStatus()) {
             LOG.error("In pathComputationWithConstraints, description: result = {}", rc);
             rc.error(errorSubscriber.first(Level.ERROR, "No path found by PCE.", 3));
@@ -250,9 +254,11 @@ public class PceSendingPceRPCs {
 
         AToZDirection atoz = null;
         ZToADirection ztoa = null;
+        CrossDomainService cdservice = null;
         if (rc.getStatus()) {
             atoz = rc.getAtoZDirection();
             ztoa = rc.getZtoADirection();
+            cdservice = rc.getCrossDomainService();
         }
         if (this.pceOperMode.equals(OR_PCE_OPER_MODE)) {
             //Connect to Gnpy to check path feasibility and recompute another path in case of path non-feasibility
@@ -261,23 +267,29 @@ public class PceSendingPceRPCs {
                     GnpyUtilitiesImpl gnpy = new GnpyUtilitiesImpl(networkTransaction, input,
                             gnpyConsumer);
                     if (rc.getStatus() && gnpyToCheckFeasiblity(atoz,ztoa,gnpy)) {
-                        setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa));
+                        setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa)
+                            .setCrossDomainService(cdservice));
                         return;
                     }
                     callGnpyToComputeNewPath(gnpy);
                 } else {
-                    setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa));
+                    setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa)
+                        .setCrossDomainService(cdservice));
                 }
             }
             catch (GnpyException e) {
                 LOG.error("Exception raised by GNPy {}",e.getMessage());
-                setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa));
+                setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa)
+                    .setCrossDomainService(cdservice));
             }
         } else {
             //TODO : develop Serializer for GNPY analysis of path over a T-API topology
-            setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa));
+            setPathDescription(new PathDescriptionBuilder().setAToZDirection(atoz).setZToADirection(ztoa)
+                .setCrossDomainService(cdservice));
             LOG.warn("No GNPY path analysis on T-API topology : T-API Path serializer not available yet");
         }
+        LOG.info("PceSendingPceRPC999  ...Cross-Domain Service container = {}", getPathDescription()
+            .getCrossDomainService());
 
     }
 
