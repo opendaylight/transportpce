@@ -378,6 +378,235 @@ def catalog_input_oc200():
     return response
 
 
+def metadata_input_oc560():
+    url = {'rfc8040': '{}/data/open-terminal-meta-data:open-terminal-meta-data',
+           'draft-bierman02': '{}/config/data/open-terminal-meta-data:open-terminal-meta-data'}
+    body = {
+        "open-terminal-meta-data:open-terminal-meta-data": {
+            "transceiver-info": {
+                "transceiver": [
+                    {
+                        "part-no": "LINE_TRCV",
+                        "operational-modes": {
+                            "operational-mode": [
+                                {
+                                    "mode-id": 1,
+                                    "catalog-id": "OC560-800G-124Gbd",
+                                    "rate": "800"
+                                }
+                            ]
+                        },
+                        "supported-interface-capability": [
+                            {
+                                "interface-sequence": [
+                                    {
+                                        "position": 1,
+                                        "interface-type": "PROT_FLEXO",
+                                        "max-interfaces": 1
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "part-no": "CLIENT_TRCV",
+                        "operational-modes": {
+                            "operational-mode": [
+                                {
+                                    "mode-id": 1,
+                                    "catalog-id": "OC560-800G-124Gbd",
+                                    "rate": "800"
+                                }
+                            ]
+                        },
+                        "supported-interface-capability": [
+                            {
+                                "interface-sequence": [
+                                    {
+                                        "position": 1,
+                                        "interface-type": "PROT_800GE",
+                                        "max-interfaces": 1
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "line-card-info": {
+                "line-card": [
+                    {
+                        "part-no": "TXPD",
+                        "xpdr-type": "TPDR",
+                        "supported-port": [
+                            {
+                                "id": 1,
+                                "component-name": "linecard-1-line-port-1",
+                                "type": "TERMINAL_LINE"
+                            },
+                            {
+                                "id": 2,
+                                "component-name": "linecard-1-client-port-1",
+                                "type": "TERMINAL_CLIENT"
+                            },
+                            {
+                                "id": 3,
+                                "component-name": "linecard-1-line-port-2",
+                                "type": "TERMINAL_LINE"
+                            },
+                            {
+                                "id": 4,
+                                "component-name": "linecard-1-client-port-2",
+                                "type": "TERMINAL_CLIENT"
+                            }
+                        ],
+                        "switch-fabric": [
+                            {
+                                "switch-fabric-id": 1,
+                                "switch-fabric-type": "Blocking",
+                                "non-blocking-list": [
+                                    {
+                                        "nbl-id": 1,
+                                        "interconnect-bandwidth-unit": 1000000000,
+                                        "interconnect-bandwidth": 800,
+                                        "connectable-port": [
+                                            1,
+                                            2
+                                        ]
+                                    },
+                                    {
+                                        "nbl-id": 2,
+                                        "interconnect-bandwidth-unit": 1000000000,
+                                        "interconnect-bandwidth": 800,
+                                        "connectable-port": [
+                                            3,
+                                            4
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    }
+    response = test_utils.put_request(url[test_utils.RESTCONF_VERSION], body)
+    return response
+
+
+def catalog_input_oc560():
+    """OC 2.0 specific operational mode catalog with 25GHz slot granularity compatibility."""
+    url = {'rfc8040': '{}/operations/org-openroadm-service:add-specific-operational-modes-to-catalog',
+           'draft-bierman02': '{}/config/operations/org-openroadm-service:add-specific-operational-modes-to-catalog'}
+    body = {
+        "input": {
+            "sdnc-request-header": {
+                "request-id": "load-specific-OM-Catalog-OC560",
+                "rpc-action": "fill-catalog-with-specific-operational-modes",
+                "request-system-id": "test-oc560"
+            },
+            "operational-mode-info": {
+                "specific-operational-modes": {
+                    "specific-operational-mode": [
+                        {
+                            "operational-mode-id": "OC560-800G-124Gbd",
+                            "baud-rate": "124.1",
+                            "modulation-format": "dp-qam16",
+                            "min-RX-osnr-tolerance": "27.200",
+                            "min-edge-frequency": "191.32500000",
+                            "max-edge-frequency": "196.12500000",
+                            "central-frequency-granularity": "6.250000",
+                            "min-channel-width": "37.50000",
+                            "line-rate": "845.1",
+                            "min-TX-osnr": "37.000",
+                            "TX-OOB-osnr": {
+                                "WR-openroadm-operational-mode-id": "MW-WR-core",
+                                "min-OOB-osnr-multi-channel-value": "36.000"
+                            },
+                            "output-power-range": {
+                                "WR-openroadm-operational-mode-id": "MW-WR-core",
+                                "min-output-power": "-5.000",
+                                "max-output-power": "0.000"
+                            },
+                            "min-input-power-at-RX-osnr": "-11.00",
+                            "max-input-power": "1.00",
+                            "channel-width": "148.92000",
+                            "fec-type": "org-openroadm-common-types:ofec",
+                            "min-roll-off": "0.05",
+                            "max-roll-off": "0.20",
+                            "penalties": [
+                                {
+                                    "parameter-and-unit": "CD-ps/nm",
+                                    "up-to-boundary": "4000",
+                                    "penalty-value": "0.000"
+                                },
+                                {
+                                    "parameter-and-unit": "CD-ps/nm",
+                                    "up-to-boundary": "12000",
+                                    "penalty-value": "0.500"
+                                },
+                                {
+                                    "parameter-and-unit": "PDL-dB",
+                                    "up-to-boundary": "1.00",
+                                    "penalty-value": "0.500"
+                                },
+                                {
+                                    "parameter-and-unit": "PDL-dB",
+                                    "up-to-boundary": "2.00",
+                                    "penalty-value": "1.000"
+                                },
+                                {
+                                    "parameter-and-unit": "PDL-dB",
+                                    "up-to-boundary": "4.00",
+                                    "penalty-value": "2.500"
+                                },
+                                {
+                                    "parameter-and-unit": "PMD-ps",
+                                    "up-to-boundary": "10.00",
+                                    "penalty-value": "0.000"
+                                },
+                                {
+                                    "parameter-and-unit": "PMD-ps",
+                                    "up-to-boundary": "20.00",
+                                    "penalty-value": "0.500"
+                                },
+                                {
+                                    "parameter-and-unit": "power-dBm",
+                                    "up-to-boundary": "-11.00",
+                                    "penalty-value": "0.000"
+                                },
+                                {
+                                    "parameter-and-unit": "power-dBm",
+                                    "up-to-boundary": "-14.00",
+                                    "penalty-value": "1.000"
+                                },
+                                {
+                                    "parameter-and-unit": "cross-talk-total-power-dB",
+                                    "up-to-boundary": "13.00",
+                                    "penalty-value": "0.300"
+                                },
+                                {
+                                    "parameter-and-unit": "cross-talk-total-power-dB",
+                                    "up-to-boundary": "15.00",
+                                    "penalty-value": "0.500"
+                                },
+                                {
+                                    "parameter-and-unit": "colorless-drop-adjacent-channel-crosstalk-GHz",
+                                    "up-to-boundary": "4.10",
+                                    "penalty-value": "0.500"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        }
+    }
+    response = test_utils.post_request(url[test_utils.RESTCONF_VERSION], body)
+    return response
+
+
 def del_metadata():
     url = {'rfc8040': '{}/data/open-terminal-meta-data:open-terminal-meta-data',
            'draft-bierman02': '{}/config/data/open-terminal-meta-data:open-terminal-meta-data'}
