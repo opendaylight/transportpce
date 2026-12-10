@@ -40,8 +40,9 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.service.s
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.service.spectrum.constraint.rev230907.ServiceZEnd3;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.service.spectrum.constraint.rev230907.ServiceZEnd5;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.service.spectrum.constraint.rev230907.SpectrumAllocation;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultSh;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultShBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh.NotificationType;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultShBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceEndpoint;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommon;
@@ -168,7 +169,8 @@ public class PCEServiceWrapper {
     ) {
 
         LOG.info("Calling path computation.");
-        notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName(serviceName)
+        notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                .setServiceName(serviceName)
                 .setStatus(RpcStatusEx.Pending)
                 .setStatusMessage("Service compliant, submitting PathComputation Request ...").build();
         try {
@@ -307,7 +309,8 @@ public class PCEServiceWrapper {
 
     public CancelResourceReserveOutput cancelPCEResource(String serviceName, ServiceNotificationTypes notifType) {
         LOG.info("Calling cancel resource reserve computation.");
-        notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName(serviceName)
+        notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                .setServiceName(serviceName)
                 .setStatus(RpcStatusEx.Pending)
                 .setStatusMessage("submitting Cancel resource reserve Request ...").build();
         try {
@@ -387,8 +390,9 @@ public class PCEServiceWrapper {
                 message = "PCE replied to CRR Request !";
                 LOG.info("PCE replied to CRR Request : {}", response);
                 notification =
-                        new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName(serviceName)
-                                .setStatus(RpcStatusEx.Successful).setStatusMessage(message).build();
+                        new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                            .setServiceName(serviceName)
+                            .setStatus(RpcStatusEx.Successful).setStatusMessage(message).build();
                 try {
                     notificationPublishService.putNotification(notification);
                 } catch (InterruptedException e) {
@@ -397,8 +401,9 @@ public class PCEServiceWrapper {
                 }
             } else {
                 message = "PCE failed ";
-                notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName("")
-                        .setStatus(RpcStatusEx.Failed).setStatusMessage(message).build();
+                notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                    .setServiceName("")
+                    .setStatus(RpcStatusEx.Failed).setStatusMessage(message).build();
                 try {
                     notificationPublishService.putNotification(notification);
                 } catch (InterruptedException e) {
@@ -411,7 +416,7 @@ public class PCEServiceWrapper {
         @Override
         public void onFailure(Throwable arg0) {
             LOG.error("Cancel resource failed !");
-            notification = new ServiceRpcResultShBuilder().setNotificationType(notifType)
+            notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
                     .setServiceName(serviceName).setStatus(RpcStatusEx.Failed)
                     .setStatusMessage("CRR Request failed  : " + arg0.getMessage()).build();
             try {
@@ -443,7 +448,7 @@ public class PCEServiceWrapper {
                  */
                 message = "PCE replied to PCR Request !";
                 LOG.info("PCE replied to PCR Request : {}", response);
-                notification = new ServiceRpcResultShBuilder().setNotificationType(notifType)
+                notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
                         .setServiceName(serviceName)
                         .setStatus(RpcStatusEx.Successful).setStatusMessage(message).build();
                 try {
@@ -454,8 +459,9 @@ public class PCEServiceWrapper {
                 }
             } else {
                 message = "PCE failed ";
-                notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName("")
-                        .setStatus(RpcStatusEx.Failed).setStatusMessage(message).build();
+                notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                    .setServiceName("")
+                    .setStatus(RpcStatusEx.Failed).setStatusMessage(message).build();
                 try {
                     notificationPublishService.putNotification(notification);
                 } catch (InterruptedException e) {
@@ -468,7 +474,7 @@ public class PCEServiceWrapper {
         @Override
         public void onFailure(Throwable arg0) {
             LOG.error("Path not calculated..");
-            notification = new ServiceRpcResultShBuilder().setNotificationType(notifType)
+            notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
                     .setServiceName(serviceName)
                     .setStatus(RpcStatusEx.Failed).setStatusMessage("PCR Request failed  : " + arg0.getMessage())
                     .build();

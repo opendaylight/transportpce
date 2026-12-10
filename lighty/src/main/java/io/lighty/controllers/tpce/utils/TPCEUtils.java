@@ -232,7 +232,7 @@ public final class TPCEUtils {
                     .YangModuleInfoImpl.INSTANCE,
             org.opendaylight.yang.svc.v1.http.org.opendaylight.transportpce.renderer.rev210915.YangModuleInfoImpl
                     .INSTANCE,
-            org.opendaylight.yang.svc.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.YangModuleInfoImpl
+            org.opendaylight.yang.svc.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.YangModuleInfoImpl
                     .INSTANCE,
             org.opendaylight.yang.svc.v1.http.org.transportpce.common.types.rev260707.YangModuleInfoImpl.INSTANCE,
             org.opendaylight.yang.svc.v1.gnpy.gnpy.api.rev220221.YangModuleInfoImpl.INSTANCE,

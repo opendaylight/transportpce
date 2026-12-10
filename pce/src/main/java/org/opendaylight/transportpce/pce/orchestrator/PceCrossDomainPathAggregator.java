@@ -790,13 +790,13 @@ public final class PceCrossDomainPathAggregator {
             String firstTpId = "";
             String firstNodeId = "";
             String firstClliId = "";
-            Map<TxDirectionKey,TxDirection> atxMap = new HashMap<>();
-            Map<RxDirectionKey,RxDirection> arxMap = new HashMap<>();
             firstTpId = subGraphPath.edgeList().get(0).link().getSourceTP();
             firstNodeId = subGraphPath.edgeList().get(0).link().getSourceId();
             firstClliId = subGraphPath.edgeList().get(0).link().getsourceCLLI() != null
                 ? subGraphPath.edgeList().get(0).link().getsourceCLLI()
                 : subGraphPath.edgeList().get(0).link().getsourceNetworkSupNodeId();
+            Map<TxDirectionKey,TxDirection> atxMap = new HashMap<>();
+            Map<RxDirectionKey,RxDirection> arxMap = new HashMap<>();
             if (subGraphPath.precedingEdge() == null) {
                 atxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr
                     .setPort(servAend.getTxDirection().getPort() != null
@@ -823,13 +823,13 @@ public final class PceCrossDomainPathAggregator {
             String lastTpId = "";
             String lastNodeId = "";
             String lastClliId = "";
-            Map<TxDirectionKey,TxDirection> ztxMap = new HashMap<>();
-            Map<RxDirectionKey,RxDirection> zrxMap = new HashMap<>();
             lastTpId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestTP();
             lastNodeId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestId();
             lastClliId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getdestCLLI() != null
                 ? subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getdestCLLI()
                 : subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getdestNetworkSupNodeId();
+            Map<TxDirectionKey,TxDirection> ztxMap = new HashMap<>();
+            Map<RxDirectionKey,RxDirection> zrxMap = new HashMap<>();
             if (subGraphPath.succeedingEdge() == null) {
                 ztxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr
                     .setPort(servZend.getTxDirection().getPort() != null

@@ -18,7 +18,9 @@ import org.opendaylight.transportpce.common.OperationResult;
 import org.opendaylight.transportpce.networkmodel.service.NetworkModelService;
 import org.opendaylight.transportpce.servicehandler.ServiceInput;
 import org.opendaylight.transportpce.servicehandler.service.ServiceDataStoreOperations;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultShBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh.NotificationType;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultShBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.TapiServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.tapisbi.rev260410.TapiSbiRendererRpcResultSp;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.state.types.rev191129.State;
@@ -88,7 +90,8 @@ public class TapiSbiRendererNotificationHandler {
         this.serviceUuid = getUuidFromInput(notification.getServiceName());
         int notifType = tapiSbiServiceRpcResultSp.getNotificationType().getIntValue();
         LOG.info("Renderer '{}' Notification received : {} with ServiceName = {}, and notiftype = {}",
-            tapiSbiServiceRpcResultSp.getNotificationType().getName(), notification, tapiSbiServiceRpcResultSp.getServiceName(),
+            tapiSbiServiceRpcResultSp.getNotificationType().getName(), notification,
+            tapiSbiServiceRpcResultSp.getServiceName(),
             notifType);
 
         switch (notifType) {
@@ -173,7 +176,7 @@ public class TapiSbiRendererNotificationHandler {
         //TODO: see if needed in the scope of TAPI-SBI where the service is created and deleted in SouthBound Controller
 //        this.pceServiceWrapper.cancelPCEResource(input.getServiceName(),
 //                ServiceNotificationTypes.ServiceDeleteResult);
-        sendServiceHandlerNotification(notification, ServiceNotificationTypes.ServiceDeleteResult);
+        sendServiceHandlerNotification(notification, TapiServiceNotificationTypes.TapiServiceDeleteResult);
     }
 
     /**
@@ -204,8 +207,8 @@ public class TapiSbiRendererNotificationHandler {
                     tapiSbiServiceRpcResultSp.getServiceName(), State.InService, AdminStates.InService);
             serviceTemp = "Temp ";
             if (operationResult.isSuccess()) {
-                ServiceRpcResult serviceRpcResult =
-                    sendServiceRpcResultNotification(notification, ServiceNotificationTypes.ServiceCreateResult);
+                ServiceRpcResult serviceRpcResult = sendServiceRpcResultNotification(notification,
+                    ServiceNotificationTypes.ServiceCreateResult);
                 sendNbiNotification(nbiNotificationBuilder
                     .setResponseFailed("")
                     .setMessage("Temp Service implemented")
@@ -258,7 +261,7 @@ public class TapiSbiRendererNotificationHandler {
                     .setOperationalState(State.InService)
                     .build());
                 LOG.info("TapiSbiRendererNotificationHandler call sendServiceHandlerNotification");
-                sendServiceHandlerNotification(notification, ServiceNotificationTypes.ServiceCreateResult);
+                sendServiceHandlerNotification(notification, TapiServiceNotificationTypes.TapiServiceCreateResult);
                 return;
             }
         }
@@ -334,7 +337,7 @@ public class TapiSbiRendererNotificationHandler {
      * @param type ServiceNotificationTypes
      */
     private void sendServiceHandlerNotification(
-            TapiSbiRendererRpcResultSp notification, ServiceNotificationTypes type) {
+            TapiSbiRendererRpcResultSp notification, TapiServiceNotificationTypes type) {
         try {
             ServiceRpcResultShBuilder serviceHandlerNotificationBldr = new ServiceRpcResultShBuilder()
                     .setAToZDirection(notification.getAToZDirection())
@@ -344,7 +347,7 @@ public class TapiSbiRendererNotificationHandler {
                     .setServiceName(notification.getServiceName())
                     .setStatus(notification.getStatus())
                     .setStatusMessage(notification.getStatusMessage())
-                    .setNotificationType(type);
+                    .setNotificationType(new NotificationType(type));
             if (notification.getCrossDomain() != null && notification.getCrossDomain()) {
                 serviceHandlerNotificationBldr.setCrossDomainService(notification.getCrossDomainService());
             }
