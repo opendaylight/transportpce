@@ -11,7 +11,8 @@ package org.opendaylight.transportpce.networkmodel.listeners;
 import java.util.Set;
 import org.opendaylight.mdsal.binding.api.NotificationService.CompositeListener;
 import org.opendaylight.transportpce.networkmodel.service.FrequenciesService;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultSh;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh.NotificationType;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.RpcStatusEx;
 import org.slf4j.Logger;
@@ -19,7 +20,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Implementation that listens to any data change on
- * org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultSh object.
+ * org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh object.
  */
 public class ServiceHandlerListener {
     private static final Logger LOG = LoggerFactory.getLogger(ServiceHandlerListener.class);
@@ -57,11 +58,12 @@ public class ServiceHandlerListener {
                     notification);
             return;
         }
-        ServiceNotificationTypes notificationType = notification.getNotificationType();
-        if (notificationType == null) {
+        NotificationType notifType = notification.getNotificationType();
+        if (notifType == null || notifType.getServiceNotificationTypes() == null) {
             LOG.warn("No information about the type of the notification for {}", notification);
             return;
         }
+        ServiceNotificationTypes notificationType = notifType.getServiceNotificationTypes();
         switch (notificationType) {
             case ServiceCreateResult:
             case ServiceReconfigureResult:

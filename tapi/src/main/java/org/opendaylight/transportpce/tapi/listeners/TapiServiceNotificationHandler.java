@@ -13,7 +13,7 @@ import org.opendaylight.mdsal.binding.api.NotificationService.CompositeListener;
 import org.opendaylight.transportpce.tapi.openroadm.TopologyUpdate;
 import org.opendaylight.transportpce.tapi.openroadm.service.OpenRoadmServiceCopier;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.networkmodel.rev201116.TopologyUpdateResult;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultSh;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.RpcStatusEx;
 import org.slf4j.Logger;
@@ -46,7 +46,10 @@ public class TapiServiceNotificationHandler {
         LOG.info("Avoid dataBroker error {}", dataBroker.getClass().getCanonicalName());
         LOG.debug("Received notification: {}", notification);
         if (notification.getStatus().equals(RpcStatusEx.Successful)
-                && notification.getNotificationType().equals(ServiceNotificationTypes.ServiceCreateResult)) {
+                && notification.getNotificationType() != null
+                && notification.getNotificationType().getServiceNotificationTypes() != null
+                && notification.getNotificationType().getServiceNotificationTypes()
+                    .equals(ServiceNotificationTypes.ServiceCreateResult)) {
             openRoadmServiceCopier.copyToTapi(notification.getServiceName());
         }
     }
