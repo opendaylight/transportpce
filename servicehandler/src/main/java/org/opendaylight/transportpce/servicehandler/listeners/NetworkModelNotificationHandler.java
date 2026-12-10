@@ -157,7 +157,7 @@ public class NetworkModelNotificationHandler implements NetworkListener {
 
     protected Map<ZToAKey, ZToA> changePathElementStateZA(Map<TopologyChangesKey, TopologyChanges> topologyChanges,
             PathDescription pathDescription) {
-        if(topologyChanges == null) {
+        if (topologyChanges == null) {
             return null;
         }
         Map<ZToAKey, ZToA> newztoaMap = new HashMap<>(pathDescription.getZToADirection().getZToA());
@@ -211,7 +211,7 @@ public class NetworkModelNotificationHandler implements NetworkListener {
     protected Map<AToZKey, AToZ> changePathElementStateAZ(Map<TopologyChangesKey,
             TopologyChanges> topologyChanges, PathDescription pathDescription) {
 
-        if(topologyChanges == null) {
+        if (topologyChanges == null) {
             return null;
         }
         Map<AToZKey, AToZ> newatozMap = new HashMap<>(pathDescription.getAToZDirection().getAToZ());

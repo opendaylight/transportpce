@@ -45,7 +45,6 @@ import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev2
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.RxDirectionKey;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirection;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirectionKey;
-import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.port.Port;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.port.PortBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInput;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInputBuilder;
@@ -791,11 +790,11 @@ public final class PceCrossDomainPathAggregator {
             String firstTpId = "";
             String firstNodeId = "";
             String firstClliId = "";
-            Map<TxDirectionKey,TxDirection> atxMap = new HashMap<>();
-            Map<RxDirectionKey,RxDirection> arxMap = new HashMap<>();
             firstTpId = subGraphPath.edgeList().get(0).link().getSourceTP();
             firstNodeId = subGraphPath.edgeList().get(0).link().getSourceId();
             firstClliId = subGraphPath.edgeList().get(0).link().getsourceCLLI();
+            Map<TxDirectionKey,TxDirection> atxMap = new HashMap<>();
+            Map<RxDirectionKey,RxDirection> arxMap = new HashMap<>();
             if (subGraphPath.precedingEdge() == null) {
 //                firstTpId = subGraphPath.edgeList().get(0).link().getSourceTP();
 //                firstNodeId = subGraphPath.edgeList().get(0).link().getSourceId();
@@ -828,11 +827,11 @@ public final class PceCrossDomainPathAggregator {
             String lastTpId = "";
             String lastNodeId = "";
             String lastClliId = "";
-            Map<TxDirectionKey,TxDirection> ztxMap = new HashMap<>();
-            Map<RxDirectionKey,RxDirection> zrxMap = new HashMap<>();
             lastTpId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestTP();
             lastNodeId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestId();
             lastClliId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getdestCLLI();
+            Map<TxDirectionKey,TxDirection> ztxMap = new HashMap<>();
+            Map<RxDirectionKey,RxDirection> zrxMap = new HashMap<>();
             if (subGraphPath.succeedingEdge() == null) {
 //                lastTpId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestTP();
 //                lastNodeId = subGraphPath.edgeList().get(subGraphPath.edgeList().size() - 1).link().getDestId();

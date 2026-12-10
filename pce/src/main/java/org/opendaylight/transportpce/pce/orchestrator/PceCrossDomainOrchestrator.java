@@ -29,9 +29,10 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev26
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.SecondStepHybridPcResult;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.SecondStepHybridPcResultBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.second.step.hybrid.pc.result.CrossDomainServiceBuilder;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultSh;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultShBuilder;
-import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceNotificationTypes;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh.NotificationType;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultShBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.TapiServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommon;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommonBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.service.types.rev260910.PceMetric;
@@ -125,7 +126,7 @@ public final class PceCrossDomainOrchestrator {
                 pathComputationRequestInput,
                 initialRequestId,
                 customerName,
-                ServiceNotificationTypes.ServiceCreateResult,
+                new NotificationType(TapiServiceNotificationTypes.TapiServiceCreateResult),
                 ServicePathNotificationTypes.SecondStepHybridPcRequest,
                 spectrumConstraint,
                 PceCrossDomainOrchestrator.kpathOrder,
@@ -156,7 +157,7 @@ public final class PceCrossDomainOrchestrator {
         PathComputationRequestInput pathComputationRequestInput,
         String initialRequestId,
         String customerName,
-        ServiceNotificationTypes servNotifType,
+        NotificationType servNotifType,
         ServicePathNotificationTypes servPathNotifType,
         BitSet spectrumConstraint,
         int kpathorder,
