@@ -20,8 +20,9 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceDeleteInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceDeleteOutput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceDeleteOutputBuilder;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultSh;
-import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev201125.ServiceRpcResultShBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultSh.NotificationType;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.servicehandler.rev261210.ServiceRpcResultShBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ServiceNotificationTypes;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommon;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.configuration.response.common.ConfigurationResponseCommonBuilder;
@@ -101,7 +102,7 @@ public class RendererServiceWrapper {
                     .temp.service.list.Services tempService) {
         String commonId = tempServiceDeleteInput.getCommonId();
         notification = new ServiceRpcResultShBuilder()
-                .setNotificationType(notifType)
+                .setNotificationType(new NotificationType(notifType))
                 .setServiceName(commonId)
                 .setStatus(RpcStatusEx.Pending)
                 .setStatusMessage("Service compliant, submitting temp service delete Request ...")
@@ -135,7 +136,9 @@ public class RendererServiceWrapper {
 
     private ServiceDeleteOutput performRenderer(String serviceName, ServiceHandlerHeader serviceHandlerHeader,
             ServiceNotificationTypes notifType, Services service) {
-        notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName(serviceName)
+        notification = new ServiceRpcResultShBuilder()
+                .setNotificationType(new NotificationType(notifType))
+                .setServiceName(serviceName)
                 .setStatus(RpcStatusEx.Pending)
                 .setStatusMessage("Service compliant, submitting temp service delete Request ...").build();
         sendNotifications(notification);
@@ -203,13 +206,14 @@ public class RendererServiceWrapper {
                  */
                 message = "Renderer replied to service delete Request !";
                 LOG.info("Renderer replied to service delete Request : {}", response);
-                notification = new ServiceRpcResultShBuilder().setNotificationType(notifType)
+                notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
                         .setServiceName(serviceName).setStatus(RpcStatusEx.Successful).setStatusMessage(message)
                         .build();
                 sendNotifications(notification);
             } else {
                 message = "Renderer service delete failed ";
-                notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName("")
+                notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                        .setServiceName("")
                         .setStatus(RpcStatusEx.Failed).setStatusMessage(message).build();
                 sendNotifications(notification);
             }
@@ -218,7 +222,8 @@ public class RendererServiceWrapper {
         @Override
         public void onFailure(Throwable arg0) {
             LOG.error("Renderer service delete failed !");
-            notification = new ServiceRpcResultShBuilder().setNotificationType(notifType).setServiceName(serviceName)
+            notification = new ServiceRpcResultShBuilder().setNotificationType(new NotificationType(notifType))
+                    .setServiceName("")
                     .setStatus(RpcStatusEx.Failed)
                     .setStatusMessage("Renderer service delete request failed  : " + arg0.getMessage()).build();
             sendNotifications(notification);
