@@ -313,6 +313,10 @@ public class PceCalculation {
             case StringConstants.SERVICE_TYPE_1GE:
                 this.serviceLayer = PceSendingPceRPCs.SERVICE_LAYER_OTN;
                 break;
+            case StringConstants.SERVICE_TYPE_800GE:
+                LOG.warn("PCE spectrum calculation for 800GE is not supported");
+                this.serviceLayer = PceSendingPceRPCs.SERVICE_LAYER_UNDEFINED;
+                break;
             default:
                 this.serviceLayer = PceSendingPceRPCs.SERVICE_LAYER_UNDEFINED;
                 break;

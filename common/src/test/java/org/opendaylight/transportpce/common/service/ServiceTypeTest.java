@@ -50,6 +50,8 @@ public class ServiceTypeTest {
     void getServiceTypeForServiceFormatEthernetTest() {
         String serviceType = ServiceTypes.getServiceType("Ethernet", Uint32.valueOf(400), null, null);
         assertEquals("400GE", serviceType, "service-type should be 400GE");
+        serviceType = ServiceTypes.getServiceType("Ethernet", Uint32.valueOf(800), null, null);
+        assertEquals("800GE", serviceType, "service-type should be 800GE");
         serviceType = ServiceTypes.getServiceType("Ethernet", Uint32.valueOf(100), null, null);
         assertEquals("100GEt", serviceType, "service-type should be 100GEt");
         Mapping mapping = new MappingBuilder()
@@ -92,6 +94,8 @@ public class ServiceTypeTest {
         assertEquals("10GE", serviceType, "service-type should be 10GE");
         serviceType = ServiceTypes.getOtnServiceType("Ethernet", Uint32.valueOf(100));
         assertEquals("100GEm", serviceType, "service-type should be 100GEm");
+        serviceType = ServiceTypes.getOtnServiceType("Ethernet", Uint32.valueOf(800));
+        assertNull(serviceType, "800GE is not an OTN service-type");
 
         serviceType = ServiceTypes.getOtnServiceType("OTU", Uint32.valueOf(100));
         assertEquals("OTU4", serviceType, "service-type should be OTU4");

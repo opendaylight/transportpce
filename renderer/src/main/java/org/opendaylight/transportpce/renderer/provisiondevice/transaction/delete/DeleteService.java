@@ -15,7 +15,7 @@ import org.opendaylight.transportpce.common.crossconnect.CrossConnect;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaceException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaces;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceFactory;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,7 +23,7 @@ public class DeleteService implements Delete {
 
     private final CrossConnect crossConnect;
     private final OpenRoadmInterfaces openRoadmInterfaces;
-    private final OpenConfigInterfaceFactory openConfigInterfaceFactory;
+    private final OpenConfigProvisioningFactory openConfigProvisioningFactory;
 
     private final Subscriber subscriber;
 
@@ -32,11 +32,11 @@ public class DeleteService implements Delete {
     public DeleteService(
             CrossConnect crossConnect,
             OpenRoadmInterfaces openRoadmInterfaces,
-            OpenConfigInterfaceFactory openConfigInterfaceFactory,
+            OpenConfigProvisioningFactory openConfigProvisioningFactory,
             Subscriber subscriber) {
         this.crossConnect = crossConnect;
         this.openRoadmInterfaces = openRoadmInterfaces;
-        this.openConfigInterfaceFactory = openConfigInterfaceFactory;
+        this.openConfigProvisioningFactory = openConfigProvisioningFactory;
         this.subscriber = subscriber;
     }
 
@@ -80,7 +80,7 @@ public class DeleteService implements Delete {
     @Override
     public boolean disablePort(String nodeId, String portId) {
         try {
-            openConfigInterfaceFactory.disablePortAdminState(nodeId, portId);
+            openConfigProvisioningFactory.disablePortAdminState(nodeId, portId);
             LOG.info("Successfully disabled port {} on node {}", portId, nodeId);
             subscriber.result(true, nodeId, portId);
             return true;
@@ -102,7 +102,7 @@ public class DeleteService implements Delete {
     @Override
     public boolean disableTransceiversTxLaser(String nodeId, String transceiver) {
         try {
-            openConfigInterfaceFactory.disableTxLaser(nodeId, transceiver);
+            openConfigProvisioningFactory.disableTxLaser(nodeId, transceiver);
             LOG.info("Successfully disabled tx-laser for {} on node {}", transceiver, nodeId);
             subscriber.result(true, nodeId, transceiver);
             return true;

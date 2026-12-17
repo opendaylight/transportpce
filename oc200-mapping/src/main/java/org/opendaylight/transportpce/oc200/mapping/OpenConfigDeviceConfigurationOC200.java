@@ -7,14 +7,11 @@
  */
 package org.opendaylight.transportpce.oc200.mapping;
 
-import java.util.concurrent.ExecutionException;
-import org.opendaylight.mdsal.common.api.LogicalDatastoreType;
-import org.opendaylight.transportpce.common.Timeouts;
-import org.opendaylight.transportpce.common.device.DeviceTransaction;
 import org.opendaylight.transportpce.common.device.DeviceTransactionManager;
-import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfaces;
+import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigDeviceConfiguration;
+import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigDeviceConfigurationVersionService;
+import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigDeviceWriter;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesException;
-import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesVersionService;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.interfaces.rev221025.OpenconfigInterfacesData;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.interfaces.rev221025.interfaces.top.Interfaces;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.interfaces.rev221025.interfaces.top.interfaces.Interface;
@@ -25,20 +22,19 @@ import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.platform.component.top.components.Component;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.platform.component.top.components.ComponentBuilder;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.platform.component.top.components.ComponentKey;
-import org.opendaylight.yangtools.binding.DataObject;
 import org.opendaylight.yangtools.binding.DataObjectIdentifier;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Reference;
 
 @org.osgi.service.component.annotations.Component(
-        service = {OpenConfigInterfaces.class, OpenConfigInterfacesVersionService.class},
+        service = {OpenConfigDeviceConfiguration.class, OpenConfigDeviceConfigurationVersionService.class},
         property = "openconfig.version=2.0.0")
-public final class OpenConfigInterfacesOC200 implements OpenConfigInterfacesVersionService {
-    private final DeviceTransactionManager deviceTransactionManager;
+public final class OpenConfigDeviceConfigurationOC200 implements OpenConfigDeviceConfigurationVersionService {
+    private final OpenConfigDeviceWriter writer;
 
     @Activate
-    public OpenConfigInterfacesOC200(@Reference DeviceTransactionManager deviceTransactionManager) {
-        this.deviceTransactionManager = deviceTransactionManager;
+    public OpenConfigDeviceConfigurationOC200(@Reference DeviceTransactionManager deviceTransactionManager) {
+        this.writer = new OpenConfigDeviceWriter(deviceTransactionManager);
     }
 
     @Override
@@ -53,7 +49,7 @@ public final class OpenConfigInterfacesOC200 implements OpenConfigInterfacesVers
         }
         var identifier = DataObjectIdentifier.builderOfInherited(OpenconfigPlatformData.class, Components.class)
                 .child(Component.class, new ComponentKey(componentBuilder.getName())).build();
-        write(nodeId, identifier, componentBuilder.build());
+        writer.write(nodeId, identifier, componentBuilder.build());
     }
 
     @Override
@@ -63,37 +59,6 @@ public final class OpenConfigInterfacesOC200 implements OpenConfigInterfacesVers
         }
         var identifier = DataObjectIdentifier.builderOfInherited(OpenconfigInterfacesData.class, Interfaces.class)
                 .child(Interface.class, new InterfaceKey(interfaceBuilder.getName())).build();
-        write(nodeId, identifier, interfaceBuilder.build());
-    }
-
-    @SuppressWarnings("checkstyle:IllegalCatch")
-    private <T extends DataObject> void write(String nodeId, DataObjectIdentifier<T> identifier, T data)
-            throws OpenConfigInterfacesException {
-        DeviceTransaction transaction;
-        try {
-            transaction = deviceTransactionManager.getDeviceTransaction(nodeId).get()
-                    .orElseThrow(() -> new OpenConfigInterfacesException(
-                            "Device transaction was not found for node %s".formatted(nodeId)));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OpenConfigInterfacesException(
-                    "Interrupted obtaining transaction for node %s".formatted(nodeId), e);
-        } catch (ExecutionException e) {
-            throw new OpenConfigInterfacesException("Failed to obtain transaction for node %s".formatted(nodeId), e);
-        }
-        try {
-            transaction.merge(LogicalDatastoreType.CONFIGURATION, identifier, data);
-        } catch (RuntimeException e) {
-            transaction.cancel();
-            throw new OpenConfigInterfacesException("Failed to prepare configuration for node %s".formatted(nodeId), e);
-        }
-        try {
-            transaction.commit(Timeouts.DEVICE_WRITE_TIMEOUT, Timeouts.DEVICE_WRITE_TIMEOUT_UNIT).get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OpenConfigInterfacesException("Interrupted configuring node %s".formatted(nodeId), e);
-        } catch (ExecutionException e) {
-            throw new OpenConfigInterfacesException("Failed to configure node %s".formatted(nodeId), e);
-        }
+        writer.write(nodeId, identifier, interfaceBuilder.build());
     }
 }

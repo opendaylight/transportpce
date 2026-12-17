@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,12 +50,17 @@ import org.opendaylight.transportpce.test.stub.MountPointStub;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.ServicePathOutputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.ServicePowerTurndown;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.ServicePowerTurndownOutputBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.NodeDatamodelType;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.OpenconfigNodeVersion;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.Nodes;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.nodes.NodeInfo;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceDeleteInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceDeleteOutput;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.node.types.rev210528.NodeIdType;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.ConnectionType;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.ServiceAEnd;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.ServiceAEndBuilder;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.ServiceZEndBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirectionBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirectionKey;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.port.PortBuilder;
@@ -88,11 +94,37 @@ public class RendererServiceOperationsImplDeleteTest extends AbstractTest {
     private CrossConnect crossConnect;
     @Mock
     private ServicePowerTurndown servicePowerTurndown;
+    @Mock
+    private Nodes mappingNode;
+    @Mock
+    private NodeInfo nodeInfo;
     private RendererServiceOperationsImpl rendererServiceOperations;
 
     private void setMountPoint(MountPoint mountPoint) {
         MountPointService mountPointService = new MountPointServiceStub(mountPoint);
         this.deviceTransactionManager = new DeviceTransactionManagerImpl(mountPointService, 3000);
+    }
+
+    @Test
+    void deletesOc560800GeUsingOpticalRenderer() throws Exception {
+        writePathDescription();
+        var service = new ServicesBuilder().setServiceName("service 1")
+                .setServiceAEnd(new ServiceAEndBuilder().setServiceFormat(ServiceFormat.Ethernet)
+                        .setServiceRate(Uint32.valueOf(800)).setNodeId(new NodeIdType("optical-node1")).build())
+                .setServiceZEnd(new ServiceZEndBuilder().setNodeId(new NodeIdType("optical-node2")).build())
+                .build();
+        when(portMapping.isNodeExist("optical-node1")).thenReturn(true);
+        when(portMapping.getNode(anyString())).thenReturn(mappingNode);
+        when(mappingNode.getDatamodelType()).thenReturn(NodeDatamodelType.OPENCONFIG);
+        when(mappingNode.getNodeInfo()).thenReturn(nodeInfo);
+        when(nodeInfo.getOpenconfigVersion()).thenReturn(OpenconfigNodeVersion._560);
+        when(deviceRenderer.deleteServicePath(any()))
+                .thenReturn(new ServicePathOutputBuilder().setSuccess(true).build());
+        var result = rendererServiceOperations.serviceDelete(
+                new ServiceDeleteInputBuilder().setServiceName("service 1").build(), service).get();
+        assertEquals(ResponseCodes.RESPONSE_OK, result.getConfigurationResponseCommon().getResponseCode());
+        verify(deviceRenderer, times(2)).deleteServicePath(any());
+        verify(otnDeviceRendererService, never()).deleteOtnServicePath(any(), any());
     }
 
     @BeforeEach
