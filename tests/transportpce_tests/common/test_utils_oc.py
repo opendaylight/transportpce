@@ -614,6 +614,26 @@ def del_metadata():
     return {'status_code': response.status_code}
 
 
+def get_terminal_device_config(node: str):
+    url = {
+        'rfc8040': '{}/data/network-topology:network-topology/topology=topology-netconf/'
+                   'node={}/yang-ext:mount/openconfig-terminal-device:terminal-device?content=config',
+        'draft-bierman02': '{}/config/network-topology:network-topology/topology/topology-netconf/'
+                           'node/{}/yang-ext:mount/openconfig-terminal-device:terminal-device',
+    }
+    return test_utils.get_request(url[test_utils.RESTCONF_VERSION].format('{}', node))
+
+
+def get_component_config(node: str, component: str):
+    url = {
+        'rfc8040': '{}/data/network-topology:network-topology/topology=topology-netconf/'
+                   'node={}/yang-ext:mount/openconfig-platform:components/component={}?content=config',
+        'draft-bierman02': '{}/config/network-topology:network-topology/topology/topology-netconf/'
+                           'node/{}/yang-ext:mount/openconfig-platform:components/component/{}',
+    }
+    return test_utils.get_request(url[test_utils.RESTCONF_VERSION].format('{}', node, component))
+
+
 def check_node_attribute2_request(node: str, attribute: str, attribute_value: str, attribute2: str):
     # pylint: disable=line-too-long
     url = {'rfc8040': '{}/data/network-topology:network-topology/topology=topology-netconf/node={}/yang-ext:mount/openconfig-platform:components/{}={}/{}?content=nonconfig',  # nopep8

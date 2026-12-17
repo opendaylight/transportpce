@@ -429,6 +429,44 @@ class PowerMgmtTest {
     }
 
     @Test
+    void testSetPowerForOpenConfigTransponderOc560() throws OpenConfigInterfacesException {
+        Set<String> opticalChannels = new HashSet<>();
+        opticalChannels.add("qsfp-opt-1-1");
+        Set<String> operationalModes = new HashSet<>();
+        operationalModes.add("4308");
+
+        when(this.portMapping.getNode("xpdr-OC"))
+            .thenReturn(OlmPowerServiceRpcImplUtil.getMappingNodeTpdrOpenConfig("xpdr-OC",
+                    OpenconfigNodeVersion._560, List.of("network-OC"),
+                    opticalChannels, operationalModes));
+        when(this.portMapping.getNode("next-node"))
+            .thenReturn(OlmPowerServiceRpcImplUtil.getMappingNodeRdm("next-node",
+                    OpenroadmNodeVersion._221, List.of("srg1")));
+
+        Mapping portMap = new MappingBuilder()
+                .setLogicalConnectionPoint("network-OC")
+                .setSupportingCircuitPackName("circuit pack")
+                .setSupportingPort("port")
+                .setOpenconfigInfo(new OpenconfigInfoBuilder()
+                        .setSupportedOpticalChannels(opticalChannels)
+                        .build())
+                .build();
+        when(this.portMapping.getMapping("xpdr-OC", "network-OC")).thenReturn(portMap);
+
+        OpenConfigPortConfiguration oc560PortConfig = mock(OpenConfigPortConfiguration.class);
+        when(oc560PortConfig.getOpenConfigVersion()).thenReturn("5.6.0");
+        when(oc560PortConfig.getPortPowerParameters(anyString())).thenReturn(Map.of("MaxTx", 1.5, "MinTx", -8.5));
+        injectOpenConfigPortConfigurations(List.of(this.openConfigPortConfiguration, oc560PortConfig));
+
+        ServicePowerSetupInput input = OlmPowerServiceRpcImplUtil
+                .getServicePowerSetupInputForOpenConfigTransponder();
+        assertTrue(this.powerMgmt.setPower(input));
+
+        verify(oc560PortConfig, times(1)).configureTargetOutputPower(matches("xpdr-OC"), any(), any());
+        verify(this.openConfigPortConfiguration, never()).configureTargetOutputPower(anyString(), any(), any());
+    }
+
+    @Test
     void testSetPowerForOpenConfigTransponderWithNullPowerRange() throws OpenConfigInterfacesException {
         Set<String> opticalChannels = new HashSet<>();
         opticalChannels.add("qsfp-opt-1-1");

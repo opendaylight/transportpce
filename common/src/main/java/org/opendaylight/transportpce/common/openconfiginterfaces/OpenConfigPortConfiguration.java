@@ -29,9 +29,9 @@ public interface OpenConfigPortConfiguration {
      * Initializes the port configuration handler with required services.
      *
      * @param portMapping the PortMapping service
-     * @param openConfigInterfaces the OpenConfigInterfaces service
+     * @param openConfigDeviceConfiguration the OpenConfigDeviceConfiguration service
      */
-    void init(PortMapping portMapping, OpenConfigInterfaces openConfigInterfaces);
+    void init(PortMapping portMapping, OpenConfigDeviceConfiguration openConfigDeviceConfiguration);
 
     /**
      * Configures a port's admin state (enable/disable).
