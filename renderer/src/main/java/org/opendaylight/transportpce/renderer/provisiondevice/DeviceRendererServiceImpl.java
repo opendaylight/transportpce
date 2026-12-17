@@ -43,11 +43,12 @@ import org.opendaylight.transportpce.common.fixedflex.GridUtils;
 import org.opendaylight.transportpce.common.fixedflex.SpectrumInformation;
 import org.opendaylight.transportpce.common.mapping.MappingUtils;
 import org.opendaylight.transportpce.common.mapping.PortMapping;
+import org.opendaylight.transportpce.common.mapping.PortMappingRegistry;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaceException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaces;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceFactory;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceRegistry;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningFactory;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningRegistry;
 import org.opendaylight.transportpce.renderer.openroadminterface.OpenRoadmInterfaceFactory;
 import org.opendaylight.transportpce.renderer.provisiondevice.servicepath.ServiceListTopology;
 import org.opendaylight.transportpce.renderer.provisiondevice.servicepath.ServicePathDirection;
@@ -111,7 +112,8 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
     private final OpenRoadmInterfaces openRoadmInterfaces;
     private final CrossConnect crossConnect;
     private final PortMapping portMapping;
-    private final OpenConfigInterfaceFactory openConfigInterfaceFactory;
+    private final MappingUtils mappingUtils;
+    private final OpenConfigProvisioningFactory openConfigProvisioningFactory;
 
     @Activate
     public DeviceRendererServiceImpl(@Reference DataBroker dataBroker,
@@ -120,14 +122,16 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
             @Reference CrossConnect crossConnect,
             @Reference MappingUtils mappingUtils,
             @Reference PortMapping portMapping,
-            @Reference OpenConfigInterfaceRegistry openConfigInterfaceRegistry)  {
+            @Reference OpenConfigProvisioningRegistry openConfigProvisioningRegistry)  {
         this.dataBroker = dataBroker;
         this.deviceTransactionManager = deviceTransactionManager;
         this.openRoadmInterfaces = openRoadmInterfaces;
         this.crossConnect = crossConnect;
         this.portMapping = portMapping;
+        this.mappingUtils = mappingUtils;
         this.openRoadmInterfaceFactory = new OpenRoadmInterfaceFactory(mappingUtils, portMapping, openRoadmInterfaces);
-        this.openConfigInterfaceFactory = new OpenConfigInterfaceFactory(openConfigInterfaceRegistry);
+        this.openConfigProvisioningFactory = new OpenConfigProvisioningFactory(
+                openConfigProvisioningRegistry, mappingUtils);
     }
 
     @Override
@@ -179,7 +183,7 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
             int crossConnectFlag = 0;
 
             Set<String> portIds = new HashSet<>();
-            String transceiver = "";
+            Set<String> transceivers = new HashSet<>();
             boolean isOpenConfig = false;
 
             try {
@@ -193,17 +197,28 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
                     }
                     if (isOpenConfig) {
                         String destTp = node.getDestTp();
+                        String srcTp = node.getSrcTp();
+                        if (srcTp != null && srcTp.contains(StringConstants.NETWORK_TOKEN)
+                                && destTp != null && destTp.contains(StringConstants.CLIENT_TOKEN)) {
+                            String tmp = destTp;
+                            destTp = srcTp;
+                            srcTp = tmp;
+                        }
+                        boolean oc560Client = "5.6.0".equals(
+                                PortMappingRegistry.normalizeVersion(mappingUtils.getOpenConfigVersion(nodeId)))
+                                && srcTp != null && srcTp.contains(StringConstants.CLIENT_TOKEN);
                         if ((destTp != null) && destTp.contains(StringConstants.NETWORK_TOKEN)) {
                             LOG.info("Starting OpenConfig network service configuration for node {} on destination {}",
                                     nodeId, destTp);
-                            String configOpticalChannel = this.openConfigInterfaceFactory
-                                    .configureNetworkOpticalChannel(nodeId, destTp, input);
-                            portIds = this.openConfigInterfaceFactory
-                                    .configurePortAdminState(nodeId, destTp, AdminStateType.ENABLED);
-                            transceiver = this.openConfigInterfaceFactory.configureTransceiversTxLaser(nodeId,
-                                    destTp, List.of(1), true);
-                            transactionHistory.add(new DevicePort(nodeId, portIds.stream().findFirst().orElseThrow()));
-                            transactionHistory.add(new DeviceTransceiver(nodeId, transceiver));
+                            this.openConfigProvisioningFactory.configureNetworkOpticalChannel(nodeId, destTp, input);
+                            enableOpenConfigPort(nodeId, destTp, List.of(1), portIds, transceivers,
+                                    transactionHistory);
+                            if (oc560Client) {
+                                enableOpenConfigPort(nodeId, srcTp, List.of(1, 2, 3, 4), portIds, transceivers,
+                                        transactionHistory);
+                                Mapping clientMapping = portMapping.getMapping(nodeId, srcTp);
+                                portMapping.updateMapping(nodeId, clientMapping);
+                            }
                             nodesProvisioned.add(nodeId);
                             Mapping mapping = portMapping.getMapping(nodeId, destTp);
                             portMapping.updateMapping(nodeId, mapping);
@@ -211,7 +226,7 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
                                 otnLinkTps.add(new LinkTpBuilder().setNodeId(nodeId).setTpId(destTp).build());
                             }
                         } else {
-                            LOG.error("Termination point should be a Network type");
+                            throw new OpenConfigInterfacesException("Termination point should be a Network type");
                         }
                     } else {
                         String srcTp = node.getSrcTp();
@@ -379,7 +394,7 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
                     .setNodeId(nodeId);
             if (isOpenConfig) {
                 nodeInterfaceBuilder.setPortId(portIds);
-                nodeInterfaceBuilder.setTransceiverId(Set.of(transceiver));
+                nodeInterfaceBuilder.setTransceiverId(transceivers);
             } else {
                 nodeInterfaceBuilder.setConnectionId(createdConnections)
                         .setEthInterfaceId(createdEthInterfaces)
@@ -443,6 +458,29 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
         return messages;
     }
 
+    private void enableOpenConfigPort(String nodeId, String tp, List<Integer> channels, Set<String> ports,
+            Set<String> transceivers, History history) throws OpenConfigInterfacesException {
+        Set<String> configuredPorts;
+        try {
+            configuredPorts = openConfigProvisioningFactory.configurePortAdminState(nodeId, tp, AdminStateType.ENABLED);
+        } catch (OpenConfigInterfacesException e) {
+            e.getSuccessfulEntities().forEach(port -> history.add(new DevicePort(nodeId, port)));
+            ports.addAll(e.getSuccessfulEntities());
+            throw e;
+        }
+        ports.addAll(configuredPorts);
+        configuredPorts.forEach(port -> history.add(new DevicePort(nodeId, port)));
+        try {
+            String transceiver = openConfigProvisioningFactory.configureTransceiversTxLaser(nodeId, tp, channels, true);
+            transceivers.add(transceiver);
+            history.add(new DeviceTransceiver(nodeId, transceiver));
+        } catch (OpenConfigInterfacesException e) {
+            e.getSuccessfulEntities().forEach(id -> history.add(new DeviceTransceiver(nodeId, id)));
+            transceivers.addAll(e.getSuccessfulEntities());
+            throw e;
+        }
+    }
+
     @SuppressWarnings("rawtypes")
     // FIXME check if the ForkJoinTask raw type can be avoided
     // Raw types use are discouraged since they lack type safety.
@@ -465,6 +503,8 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
             LOG.info("Deleting service setup on node {}", nodeId);
             if (node.getDestTp() == null) {
                 LOG.error("Destination termination point must not be null.");
+                results.add("Destination termination point must not be null for node " + nodeId);
+                success.set(false);
                 return;
             }
             if (!this.deviceTransactionManager.isDeviceMounted(nodeId)) {
@@ -486,29 +526,27 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
             }
             if (isOpenConfig) {
                 String destTp = node.getDestTp();
+                String srcTp = node.getSrcTp();
+                if (srcTp != null && srcTp.contains(StringConstants.NETWORK_TOKEN)
+                        && destTp.contains(StringConstants.CLIENT_TOKEN)) {
+                    String tmp = destTp;
+                    destTp = srcTp;
+                    srcTp = tmp;
+                }
                 if (node.getSrcTp() == null) {
                     otnLinkTps.add(new LinkTpBuilder().setNodeId(nodeId).setTpId(destTp).build());
                 }
                 if ((destTp != null) && destTp.contains(StringConstants.NETWORK_TOKEN)) {
                     LOG.info("Starting OpenConfig network service deletion for node {} at destination {}",
                             nodeId, destTp);
-                    Set<String> portIds = null;
-                    try {
-                        portIds = this.openConfigInterfaceFactory
-                                .configurePortAdminState(nodeId, destTp, AdminStateType.DISABLED);
-                        ArrayList<Integer> channelIndex = new ArrayList<>(List.of(1));
-                        String transceiver = this.openConfigInterfaceFactory.configureTransceiversTxLaser(nodeId,
-                                destTp, channelIndex, false);
-                        Mapping mapping = portMapping.getMapping(nodeId, destTp);
-                        portMapping.updateMapping(nodeId, mapping);
-                        LOG.info("Successfully deleted OpenConfig network service configuration for node {}", nodeId);
-                    } catch (OpenConfigInterfacesException ex) {
-                        processErrorMessage("Setup service path failed! Exception:"
-                                + ex.toString(), forkJoinPool, results);
-                        success.set(false);
+                    if ("5.6.0".equals(PortMappingRegistry.normalizeVersion(mappingUtils.getOpenConfigVersion(nodeId)))
+                            && srcTp != null && srcTp.contains(StringConstants.CLIENT_TOKEN)) {
+                        disableOpenConfigPort(nodeId, srcTp, List.of(1, 2, 3, 4), success, results);
                     }
+                    disableOpenConfigPort(nodeId, destTp, List.of(1), success, results);
                 } else {
-                    LOG.error("Termination point should be a Network type");
+                    results.add("Termination point should be a Network type for node " + nodeId);
+                    success.set(false);
                 }
             } else {
                 String destTp = node.getDestTp();
@@ -559,6 +597,28 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
                         ? "Request processed"
                         : String.join("\n", results));
         return builder.build();
+    }
+
+    private void disableOpenConfigPort(String nodeId, String tp, List<Integer> channels, AtomicBoolean success,
+            ConcurrentLinkedQueue<String> results) {
+        boolean disabled = true;
+        try {
+            openConfigProvisioningFactory.configurePortAdminState(nodeId, tp, AdminStateType.DISABLED);
+        } catch (OpenConfigInterfacesException e) {
+            results.add("Failed to disable admin state on " + nodeId + " " + tp + ": " + e.getMessage());
+            success.set(false);
+            disabled = false;
+        }
+        try {
+            openConfigProvisioningFactory.configureTransceiversTxLaser(nodeId, tp, channels, false);
+        } catch (OpenConfigInterfacesException e) {
+            results.add("Failed to disable laser on " + nodeId + " " + tp + ": " + e.getMessage());
+            success.set(false);
+            disabled = false;
+        }
+        if (disabled) {
+            portMapping.updateMapping(nodeId, portMapping.getMapping(nodeId, tp));
+        }
     }
 
     private List<String> getInterfaces2delete(
@@ -682,20 +742,24 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
                 if (nodeInterfaces.getPortId() != null) {
                     for (String portId : nodeInterfaces.getPortId()) {
                         try {
-                            this.openConfigInterfaceFactory.disablePortAdminState(nodeId, portId);
+                            this.openConfigProvisioningFactory.disablePortAdminState(nodeId, portId);
                         } catch (OpenConfigInterfacesException e) {
-                            LOG.error("Error while disabling admin state on node {} and supporting port {} ", nodeId,
-                                    portId);
+                            LOG.error("Error while disabling admin state on node {} and supporting port {}", nodeId,
+                                    portId, e);
+                            success = false;
+                            failedInterfaces.add(portId);
                         }
                     }
                 }
                 if (nodeInterfaces.getTransceiverId() != null) {
                     for (String transceiver : nodeInterfaces.getTransceiverId()) {
                         try {
-                            this.openConfigInterfaceFactory.disableTxLaser(nodeId, transceiver);
+                            this.openConfigProvisioningFactory.disableTxLaser(nodeId, transceiver);
                         } catch (OpenConfigInterfacesException e) {
-                            LOG.error("Error while disabling tx-laser for transceiver {} on node {} ", transceiver,
-                                    nodeId);
+                            LOG.error("Error while disabling tx-laser for transceiver {} on node {}", transceiver,
+                                    nodeId, e);
+                            success = false;
+                            failedInterfaces.add(transceiver);
                         }
                     }
                 }
@@ -763,7 +827,7 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
                 new DeleteService(
                         crossConnect,
                         openRoadmInterfaces,
-                        openConfigInterfaceFactory,
+                        openConfigProvisioningFactory,
                         deleteSubscriber
                 )
         );
