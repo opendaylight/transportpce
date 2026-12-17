@@ -9,6 +9,7 @@ package org.opendaylight.transportpce.common.mapping;
 
 import java.util.HashMap;
 import java.util.Map;
+import org.opendaylight.transportpce.common.StringConstants;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.mapping.Mapping;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.inet.types.rev130715.IpAddress;
 import org.osgi.service.component.annotations.Component;
@@ -32,8 +33,8 @@ public class PortMappingRegistry {
     private static final Logger LOG = LoggerFactory.getLogger(PortMappingRegistry.class);
 
     private static final Map<String, String> YANG_TO_VERSION_MAP = Map.ofEntries(
-        Map.entry("(http://openconfig.net/yang/terminal-device?revision=2021-07-29)openconfig-terminal-device", "2.0.0"),
-        Map.entry("(http://openconfig.net/yang/terminal-device?revision=2026-01-14)openconfig-terminal-device", "5.6.0")
+        Map.entry(StringConstants.OPENCONFIG_DEVICE_VERSION_2_0_0, "2.0.0"),
+        Map.entry(StringConstants.OPENCONFIG_DEVICE_VERSION_5_6_0, "5.6.0")
     );
 
     private final Map<String, OCPortMappingVersionService> services = new HashMap<>();
@@ -73,7 +74,7 @@ public class PortMappingRegistry {
      * @return the OCPortMappingVersionService, or null if not found
      */
     public OCPortMappingVersionService getService(String version) {
-        String ocVersion = YANG_TO_VERSION_MAP.getOrDefault(version, version);
+        String ocVersion = normalizeVersion(version);
 
         OCPortMappingVersionService service = services.get(ocVersion);
         if (service == null) {
@@ -83,6 +84,13 @@ public class PortMappingRegistry {
             LOG.debug("Found OCPortMappingVersionService for version: {}", ocVersion);
         }
         return service;
+    }
+
+    /**
+     * Convert a terminal-device module identifier to the version used by OpenConfig.
+     */
+    public static String normalizeVersion(String version) {
+        return version == null ? null : YANG_TO_VERSION_MAP.getOrDefault(version, version);
     }
 
     /**

@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.opendaylight.transportpce.common.mapping.PortMapping;
-import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfaceConfiguration;
-import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfaces;
+import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigDeviceConfiguration;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesException;
+import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigProvisioning;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.interfaces.rev221025.interfaces.top.interfaces.InterfaceBuilder;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.PlatformComponentPropertiesConfig;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.platform.anchors.top.PortBuilder;
@@ -53,27 +53,27 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * OpenConfigInterface200Impl - OSGI service implementation for OC2.0.0 devices.
+ * OpenConfigProvisioningOC200 - OSGI service implementation for OC2.0.0 devices.
  * Handles OpenConfig component and interface configuration with platform@2022-12-20 and terminal-device@2021-07-29.
  * Registered with version property "2.0.0" for dynamic discovery by renderer via OSGI service registry.
  */
-@Component(service = OpenConfigInterfaceConfiguration.class, property = "openconfig.version=2.0.0")
-public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfiguration {
+@Component(service = OpenConfigProvisioning.class, property = "openconfig.version=2.0.0")
+public class OpenConfigProvisioningOC200 implements OpenConfigProvisioning {
 
-    private static final Logger LOG = LoggerFactory.getLogger(OpenConfigInterface200Impl.class);
+    private static final Logger LOG = LoggerFactory.getLogger(OpenConfigProvisioningOC200.class);
     private static final String VERSION = "2.0.0";
 
     private final PortMapping portMapping;
-    private final OpenConfigInterfaces openConfigInterfaces;
+    private final OpenConfigDeviceConfiguration openConfigDeviceConfiguration;
 
     @Activate
-    public OpenConfigInterface200Impl(
+    public OpenConfigProvisioningOC200(
             @Reference PortMapping portMapping,
             @Reference(target = "(openconfig.version=2.0.0)")
-            OpenConfigInterfaces openConfigInterfaces) {
+            OpenConfigDeviceConfiguration openConfigDeviceConfiguration) {
         this.portMapping = portMapping;
-        this.openConfigInterfaces = openConfigInterfaces;
-        LOG.info("OpenConfigInterface200Impl OSGI service activated for OC version {}", VERSION);
+        this.openConfigDeviceConfiguration = openConfigDeviceConfiguration;
+        LOG.info("OpenConfigProvisioningOC200 OSGI service activated for OC version {}", VERSION);
     }
 
     @Override
@@ -92,7 +92,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
             ComponentBuilder portComponentBuilder =
                     createPortComponentBuilder(mapping.getSupportingPort(),
                             (AdminStateType) adminStateType);
-            openConfigInterfaces.configureComponent(nodeId, portComponentBuilder);
+            openConfigDeviceConfiguration.configureComponent(nodeId, portComponentBuilder);
             portIds.add(portComponentBuilder.getName());
             LOG.info("Successfully updated port admin state to {} at port {} on node {}",
                     adminStateType, mapping.getSupportingPort(), nodeId);
@@ -108,7 +108,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
         LOG.info("Disabling OpenConfig port admin state at port {} on node {}", supportingPort, nodeId);
         Set<String> portIds = new HashSet<>();
         ComponentBuilder portComponentBuilder = createPortComponentBuilder(supportingPort, AdminStateType.DISABLED);
-        openConfigInterfaces.configureComponent(nodeId, portComponentBuilder);
+        openConfigDeviceConfiguration.configureComponent(nodeId, portComponentBuilder);
         portIds.add(portComponentBuilder.getName());
         LOG.info("Successfully updated port admin state to {} at port {} on node {} ",
                 AdminStateType.DISABLED.getName(), supportingPort, nodeId);
@@ -124,7 +124,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
         Set<String> opticalChannelComponentNames = new HashSet<>();
         try {
             for (ComponentBuilder clientOpticalBuilder : clientOpticalChannelBuilders) {
-                openConfigInterfaces.configureComponent(nodeId, clientOpticalBuilder);
+                openConfigDeviceConfiguration.configureComponent(nodeId, clientOpticalBuilder);
                 opticalChannelComponentNames.add(clientOpticalBuilder.getName());
             }
         } catch (OpenConfigInterfacesException e) {
@@ -141,7 +141,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
                 componentProperty);
         Set<String> opticalChannelComponentNames = new HashSet<>();
         for (ComponentBuilder clientOpticalBuilder : clientOpticalChannelBuilders) {
-            openConfigInterfaces.configureComponent(nodeId, clientOpticalBuilder);
+            openConfigDeviceConfiguration.configureComponent(nodeId, clientOpticalBuilder);
             opticalChannelComponentNames.add(clientOpticalBuilder.getName());
         }
         return opticalChannelComponentNames;
@@ -193,7 +193,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
                 createOpticalChannelComponentBuilder(mapping, servicePathInput, isAend);
         StringBuilder opticalChannelComponentNames = new StringBuilder();
         for (ComponentBuilder opticalChannelBuilder : opticalChannelBuilders) {
-            openConfigInterfaces.configureComponent(nodeId, opticalChannelBuilder);
+            openConfigDeviceConfiguration.configureComponent(nodeId, opticalChannelBuilder);
             opticalChannelComponentNames.append(opticalChannelBuilder.getName()).append(" ");
         }
         LOG.info("Successfully configured operational mode and central frequency for {} on node {}",
@@ -209,7 +209,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
                 isTxLaserEnabled, channelIndexes.toString(), mapping.getSupportingCircuitPackName(), nodeId);
         ComponentBuilder lineTransceiverComponentBuilder = createTransceiverComponentBuilder(
                 mapping.getSupportingCircuitPackName(), channelIndexes, isTxLaserEnabled);
-        openConfigInterfaces.configureComponent(nodeId, lineTransceiverComponentBuilder);
+        openConfigDeviceConfiguration.configureComponent(nodeId, lineTransceiverComponentBuilder);
         LOG.info("Successfully configured OpenConfig tx-laser for transceiver {} on node {}",
                 mapping.getSupportingCircuitPackName(), nodeId);
         return lineTransceiverComponentBuilder.getName();
@@ -220,7 +220,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
         LOG.info("Disabling tx-laser for transceiver {} on node {}", transceiver, nodeId);
         ComponentBuilder lineTransceiverComponentBuilder =
                 createTransceiverComponentBuilder(transceiver, List.of(1), false);
-        openConfigInterfaces.configureComponent(nodeId, lineTransceiverComponentBuilder);
+        openConfigDeviceConfiguration.configureComponent(nodeId, lineTransceiverComponentBuilder);
         LOG.info("Successfully disabled tx-laser for transceiver {} on node: {}", transceiver, nodeId);
         return lineTransceiverComponentBuilder.getName();
     }
@@ -310,7 +310,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
         Set<String> clientInterfaces = new HashSet<>();
         for (InterfaceBuilder clientInterfaceBuilder : clientInterfaceBuilders) {
             try {
-                openConfigInterfaces.configureInterface(nodeId, clientInterfaceBuilder);
+                openConfigDeviceConfiguration.configureInterface(nodeId, clientInterfaceBuilder);
                 clientInterfaces.add(clientInterfaceBuilder.getName());
             } catch (OpenConfigInterfacesException e) {
                 throw new OpenConfigInterfacesException(clientInterfaces, e);
@@ -325,7 +325,7 @@ public class OpenConfigInterface200Impl implements OpenConfigInterfaceConfigurat
         List<InterfaceBuilder> clientInterfaceBuilders = getClientInterfaceBuilders(interfaceIds, enableState);
         Set<String> clientInterfaces = new HashSet<>();
         for (InterfaceBuilder clientInterfaceBuilder : clientInterfaceBuilders) {
-            openConfigInterfaces.configureInterface(nodeId, clientInterfaceBuilder);
+            openConfigDeviceConfiguration.configureInterface(nodeId, clientInterfaceBuilder);
             clientInterfaces.add(clientInterfaceBuilder.getName());
         }
         return clientInterfaces;

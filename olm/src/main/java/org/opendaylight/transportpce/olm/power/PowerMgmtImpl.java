@@ -122,7 +122,7 @@ public class PowerMgmtImpl implements PowerMgmt {
     }
 
     /**
-     * This methods measures power requirement for turning up a WL
+     * This method measures power requirement for turning up a WL
      * from the Spanloss at OTS transmit direction and update
      * roadm-connection target-output-power.
      *
@@ -352,12 +352,12 @@ public class PowerMgmtImpl implements PowerMgmt {
         String opmode = mappingObject
                 .flatMap(m -> Objects.requireNonNull(m.getSupportedOperationalMode()).stream().findFirst())
                 .orElseThrow(() -> new IllegalStateException("No supported operational mode found"));
-        OpenConfigPortConfiguration portConfig = getOpenConfigPortConfig(openConfigVersion.getIntValue());
+        OpenConfigPortConfiguration portConfig = getOpenConfigPortConfig(openConfigVersion);
         if (portConfig != null) {
             return portConfig.getPortPowerParameters(opmode);
         } else {
             LOG.error("No OpenConfigPortConfiguration service available for version: {}",
-                      openConfigVersion.getIntValue());
+                      openConfigVersion.getName());
             return new HashMap<>();
         }
     }
@@ -365,20 +365,13 @@ public class PowerMgmtImpl implements PowerMgmt {
     /**
      * Gets the OpenConfigPortConfiguration service for the specified OpenConfig version.
      *
-     * @param openConfigVersion the version number (2 for OC200, 5 for OC560, etc)
+     * @param openConfigVersion the OpenConfig version of the node (2.0.0 for OC200, 5.6.0 for OC560, etc)
      * @return the service implementation, or null if not found
      */
-    private OpenConfigPortConfiguration getOpenConfigPortConfig(int openConfigVersion) {
+    private OpenConfigPortConfiguration getOpenConfigPortConfig(OpenconfigNodeVersion openConfigVersion) {
+        String prefix = openConfigVersion.getName().split("\\.")[0] + ".";
         return openConfigPortConfigurations.stream()
-                .filter(svc -> {
-                    String version = svc.getOpenConfigVersion();
-                    if (openConfigVersion == 2) {
-                        return version.startsWith("2.");
-                    } else if (openConfigVersion == 5) {
-                        return version.startsWith("5.");
-                    }
-                    return false;
-                })
+                .filter(svc -> svc.getOpenConfigVersion().startsWith(prefix))
                 .findFirst()
                 .orElse(null);
     }
@@ -647,8 +640,8 @@ public class PowerMgmtImpl implements PowerMgmt {
     private boolean callSetTransponderPower(String nodeId, String destTp, BigDecimal txPower,
         OpenconfigNodeVersion openconfigNodeVersion) {
         try {
-            switch (openconfigNodeVersion.getIntValue()) {
-                case 2:
+            switch (openconfigNodeVersion) {
+                case _200, _560:
                     Mapping portMap = portMapping.getMapping(nodeId, destTp);
                     LOG.info("Configuring OpenConfig target-output-power as {} on the node {}", txPower, nodeId);
                     if (portMap == null || portMap.getOpenconfigInfo() == null) {
@@ -656,8 +649,7 @@ public class PowerMgmtImpl implements PowerMgmt {
                         return false;
                     }
                     Set<String> supportedOpticalChannels = portMap.getOpenconfigInfo().getSupportedOpticalChannels();
-                    OpenConfigPortConfiguration portConfig =
-                            getOpenConfigPortConfig(openconfigNodeVersion.getIntValue());
+                    OpenConfigPortConfiguration portConfig = getOpenConfigPortConfig(openconfigNodeVersion);
                     if (portConfig == null) {
                         LOG.error("No OpenConfig port configuration service available for node {}", nodeId);
                         return false;

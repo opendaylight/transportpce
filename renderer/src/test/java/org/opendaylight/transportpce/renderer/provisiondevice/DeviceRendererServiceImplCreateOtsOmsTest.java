@@ -28,7 +28,7 @@ import org.opendaylight.transportpce.common.mapping.MappingUtils;
 import org.opendaylight.transportpce.common.mapping.PortMapping;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaceException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaces;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceRegistry;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningRegistry;
 import org.opendaylight.transportpce.renderer.utils.CreateOtsOmsDataUtils;
 import org.opendaylight.transportpce.renderer.utils.MountPointUtils;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.CreateOtsOmsInput;
@@ -51,14 +51,14 @@ public class DeviceRendererServiceImplCreateOtsOmsTest {
     @Mock
     private PortMapping portMapping;
     @Mock
-    private OpenConfigInterfaceRegistry openConfigInterfaceRegistry;
+    private OpenConfigProvisioningRegistry openConfigProvisioningRegistry;
     private DeviceRendererService deviceRendererService;
     private CreateOtsOmsInput input;
 
     @BeforeEach
     void setup() {
         deviceRendererService = new DeviceRendererServiceImpl(dataBroker, deviceTransactionManager, openRoadmInterfaces,
-                crossConnect, mappingUtils, portMapping, openConfigInterfaceRegistry);
+                crossConnect, mappingUtils, portMapping, openConfigProvisioningRegistry);
         input = CreateOtsOmsDataUtils.buildCreateOtsOms();
     }
 

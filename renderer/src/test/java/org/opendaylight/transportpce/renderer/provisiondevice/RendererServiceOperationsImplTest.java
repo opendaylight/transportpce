@@ -11,10 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -32,6 +36,7 @@ import org.opendaylight.transportpce.renderer.provisiondevice.notification.Notif
 import org.opendaylight.transportpce.renderer.provisiondevice.transaction.history.History;
 import org.opendaylight.transportpce.renderer.utils.NotificationPublishServiceMock;
 import org.opendaylight.transportpce.renderer.utils.ServiceDataUtils;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.OtnServicePathOutputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.RendererRollbackOutputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.ServicePathOutput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.ServicePathOutputBuilder;
@@ -47,15 +52,23 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev21
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.ServicePowerTurndownOutputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.get.pm.output.Measurements;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.get.pm.output.MeasurementsBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.NodeDatamodelType;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.OpenconfigNodeVersion;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.mapping.MappingBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.Nodes;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.NodesBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.nodes.NodeInfo;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.nodes.NodeInfoBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceImplementationRequestInput;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceImplementationRequestInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceImplementationRequestOutput;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.service.implementation.request.input.ServiceAEndBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.node.types.rev210528.NodeTypes;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.resource.types.rev181019.ResourceTypeEnum;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.common.types.rev260707.PmGranularity;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.common.types.rev260707.olm.get.pm.input.ResourceIdentifierBuilder;
 import org.opendaylight.yangtools.yang.common.RpcResultBuilder;
+import org.opendaylight.yangtools.yang.common.Uint32;
 
 @ExtendWith(MockitoExtension.class)
 public class RendererServiceOperationsImplTest {
@@ -88,6 +101,70 @@ public class RendererServiceOperationsImplTest {
         NotificationPublishService notificationPublishService = new NotificationPublishServiceMock();
         this.rendererServiceOperations = new RendererServiceOperationsImpl(deviceRenderer, otnDeviceRendererService,
                 dataBroker, new NotificationSender(notificationPublishService), portMapping, rpcService);
+    }
+
+    @Test
+    void routes800GeToOpticalRenderer() throws Exception {
+        var original = ServiceDataUtils.buildServiceImplementationRequestInputTerminationPointResource("NETWORK");
+        var input = new ServiceImplementationRequestInputBuilder(original)
+                .setServiceAEnd(new ServiceAEndBuilder(original.getServiceAEnd())
+                        .setServiceRate(Uint32.valueOf(800)).build())
+                .build();
+        when(portMapping.isNodeExist(input.getServiceAEnd().getNodeId())).thenReturn(true);
+        when(portMapping.getNode(input.getServiceAEnd().getNodeId())).thenReturn(node);
+        when(portMapping.getNode(input.getServiceZEnd().getNodeId())).thenReturn(node);
+        when(node.getDatamodelType()).thenReturn(NodeDatamodelType.OPENCONFIG);
+        when(node.getNodeInfo()).thenReturn(nodeInfo);
+        when(nodeInfo.getOpenconfigVersion()).thenReturn(OpenconfigNodeVersion._560);
+        when(node.getMapping()).thenReturn(Map.of());
+        when(deviceRenderer.setupServicePath(any(), any(), any()))
+                .thenReturn(new ServicePathOutputBuilder().setResult("failure").setSuccess(false).build());
+        when(deviceRenderer.rendererRollback(any(History.class)))
+                .thenReturn(new RendererRollbackOutputBuilder().setSuccess(true).build());
+
+        var response = rendererServiceOperations.serviceImplementation(input, false).get();
+        assertEquals(ResponseCodes.RESPONSE_FAILED, response.getConfigurationResponseCommon().getResponseCode());
+        verify(deviceRenderer, times(2)).setupServicePath(any(), any(), any());
+        verify(otnDeviceRendererService, never()).setupOtnServicePath(any(), any());
+    }
+
+    @Test
+    void rejects800GeForNonOc560Endpoint() throws Exception {
+        var original = ServiceDataUtils.buildServiceImplementationRequestInputTerminationPointResource("NETWORK");
+        var input = new ServiceImplementationRequestInputBuilder(original)
+                .setServiceAEnd(new ServiceAEndBuilder(original.getServiceAEnd())
+                        .setServiceRate(Uint32.valueOf(800)).build())
+                .build();
+        when(portMapping.isNodeExist(input.getServiceAEnd().getNodeId())).thenReturn(true);
+        when(portMapping.getNode(input.getServiceAEnd().getNodeId())).thenReturn(node);
+        when(node.getDatamodelType()).thenReturn(NodeDatamodelType.OPENCONFIG);
+        when(node.getMapping()).thenReturn(Map.of());
+        when(node.getNodeInfo()).thenReturn(nodeInfo);
+        when(nodeInfo.getOpenconfigVersion()).thenReturn(OpenconfigNodeVersion._200);
+
+        var response = rendererServiceOperations.serviceImplementation(input, false).get();
+        assertEquals(ResponseCodes.RESPONSE_FAILED, response.getConfigurationResponseCommon().getResponseCode());
+        verify(deviceRenderer, never()).setupServicePath(any(), any(), any());
+        verify(otnDeviceRendererService, never()).setupOtnServicePath(any(), any());
+    }
+
+    @Test
+    void routesOc200EthernetToOtnRenderer() throws Exception {
+        var input = ServiceDataUtils.buildServiceImplementationRequestInputTerminationPointResource("NETWORK");
+        var mapping = new MappingBuilder().setLogicalConnectionPoint("XPDR1-CLIENT1").build();
+        var oc200Node = new NodesBuilder().setNodeId(input.getServiceAEnd().getNodeId())
+                .setDatamodelType(NodeDatamodelType.OPENCONFIG)
+                .setNodeInfo(new NodeInfoBuilder().setOpenconfigVersion(OpenconfigNodeVersion._200).build())
+                .setMapping(Map.of(mapping.key(), mapping)).build();
+        when(portMapping.isNodeExist(input.getServiceAEnd().getNodeId())).thenReturn(true);
+        when(portMapping.getNode(input.getServiceAEnd().getNodeId())).thenReturn(oc200Node);
+        when(otnDeviceRendererService.setupOtnServicePath(any(), eq(StringConstants.SERVICE_TYPE_100GE_M)))
+                .thenReturn(new OtnServicePathOutputBuilder().setSuccess(false).build());
+
+        rendererServiceOperations.serviceImplementation(input, false).get();
+        verify(otnDeviceRendererService, times(2))
+                .setupOtnServicePath(any(), eq(StringConstants.SERVICE_TYPE_100GE_M));
+        verify(deviceRenderer, never()).setupServicePath(any(), any(), any());
     }
 
     @Test
