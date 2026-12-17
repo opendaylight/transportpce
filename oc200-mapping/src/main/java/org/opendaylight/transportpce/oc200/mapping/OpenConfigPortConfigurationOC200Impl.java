@@ -14,7 +14,7 @@ import java.util.Set;
 import org.opendaylight.transportpce.common.catalog.CatalogUtils;
 import org.opendaylight.transportpce.common.mapping.PortMapping;
 import org.opendaylight.transportpce.common.network.NetworkTransactionService;
-import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfaces;
+import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigDeviceConfiguration;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesException;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigPortConfiguration;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.platform.rev221220.platform.component.top.components.ComponentBuilder;
@@ -44,7 +44,7 @@ public class OpenConfigPortConfigurationOC200Impl implements OpenConfigPortConfi
     private PortMapping portMapping;
 
     @Reference(target = "(openconfig.version=2.0.0)")
-    private OpenConfigInterfaces openConfigInterfaces;
+    private OpenConfigDeviceConfiguration openConfigDeviceConfiguration;
 
     @Reference(cardinality = ReferenceCardinality.OPTIONAL)
     private NetworkTransactionService networkTransactionService;
@@ -55,9 +55,10 @@ public class OpenConfigPortConfigurationOC200Impl implements OpenConfigPortConfi
     }
 
     @Override
-    public void init(PortMapping portMappingService, OpenConfigInterfaces openConfigInterfacesService) {
+    public void init(PortMapping portMappingService,
+                     OpenConfigDeviceConfiguration openConfigDeviceConfigurationService) {
         this.portMapping = portMappingService;
-        this.openConfigInterfaces = openConfigInterfacesService;
+        this.openConfigDeviceConfiguration = openConfigDeviceConfigurationService;
     }
 
     @Override
@@ -71,7 +72,7 @@ public class OpenConfigPortConfigurationOC200Impl implements OpenConfigPortConfi
             AdminStateType adminStateType = enable ? AdminStateType.ENABLED : AdminStateType.DISABLED;
             ComponentBuilder portComponentBuilder = createPortComponentBuilder(mapping.getSupportingPort(),
                                                                                adminStateType);
-            openConfigInterfaces.configureComponent(nodeId, portComponentBuilder);
+            openConfigDeviceConfiguration.configureComponent(nodeId, portComponentBuilder);
             LOG.info("Successfully updated port admin state to {} at port {} on node {}",
                     adminStateType.name(), mapping.getSupportingPort(), nodeId);
             return portComponentBuilder.getName();
@@ -88,7 +89,7 @@ public class OpenConfigPortConfigurationOC200Impl implements OpenConfigPortConfi
         var opticalChannel = new OpticalChannelBuilder().setConfig(config).build();
         var augmentation = new Component1Builder().setOpticalChannel(opticalChannel).build();
         for (String name : opticalChannels) {
-            openConfigInterfaces.configureComponent(nodeId,
+            openConfigDeviceConfiguration.configureComponent(nodeId,
                     new ComponentBuilder().setName(name).addAugmentation(augmentation));
         }
     }

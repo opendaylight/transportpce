@@ -23,12 +23,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.opendaylight.transportpce.common.StringConstants;
 import org.opendaylight.transportpce.common.mapping.PortMapping;
 import org.opendaylight.transportpce.common.network.NetworkTransactionImpl;
+import org.opendaylight.transportpce.pce.PceSendingPceRPCs;
 import org.opendaylight.transportpce.pce.constraints.PceConstraintsCalc;
 import org.opendaylight.transportpce.pce.utils.PceTestData;
 import org.opendaylight.transportpce.pce.utils.PceTestUtils;
 import org.opendaylight.transportpce.pce.utils.TransactionUtils;
 import org.opendaylight.transportpce.test.AbstractTest;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev240205.PathComputationRequestInput;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev240205.PathComputationRequestInputBuilder;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev240205.path.computation.request.input.ServiceAEndBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.mapping.Mapping;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.mapping.MappingBuilder;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.Nodes;
@@ -37,6 +40,7 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmappi
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.nodes.NodeInfo;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.network.nodes.NodeInfoBuilder;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.node.types.rev210528.NodeTypes;
+import org.opendaylight.yangtools.yang.common.Uint32;
 
 @ExtendWith(MockitoExtension.class)
 public class PceCalculationTest extends AbstractTest {
@@ -78,6 +82,20 @@ public class PceCalculationTest extends AbstractTest {
         assertNotNull(pceCalculation.getReturnStructure());
         assertNull(pceCalculation.getaendPceNode());
         assertNull(pceCalculation.getzendPceNode());
+    }
+
+    @Test
+    void test800GeIsRecognizedButNotAssignedAnUnsupportedSpectrum() {
+        var original = PceTestData.getPCERequest();
+        var input = new PathComputationRequestInputBuilder(original)
+                .setServiceAEnd(new ServiceAEndBuilder(original.getServiceAEnd())
+                        .setServiceRate(Uint32.valueOf(800)).build())
+                .build();
+        pceCalculation = new PceCalculation(input, new NetworkTransactionImpl(getDataBroker()),
+                pceConstraintsCalc.getPceHardConstraints(), pceConstraintsCalc.getPceSoftConstraints(),
+                pceResult, portMapping);
+        assertEquals(StringConstants.SERVICE_TYPE_800GE, pceCalculation.getServiceType());
+        assertEquals(PceSendingPceRPCs.SERVICE_LAYER_UNDEFINED, pceCalculation.getServiceLayer());
     }
 
     @Test

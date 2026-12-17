@@ -49,7 +49,7 @@ import org.opendaylight.transportpce.pce.gnpy.consumer.GnpyConsumerImpl;
 import org.opendaylight.transportpce.pce.impl.PceServiceRPCImpl;
 import org.opendaylight.transportpce.pce.service.PathComputationService;
 import org.opendaylight.transportpce.pce.service.PathComputationServiceImpl;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceRegistry;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningRegistry;
 import org.opendaylight.transportpce.renderer.openroadminterface.OpenRoadmInterfaceFactory;
 // Adding OTN interface
 import org.opendaylight.transportpce.renderer.provisiondevice.DeviceRendererService;
@@ -161,7 +161,7 @@ public class TransportPCEImpl extends AbstractLightyModule implements TransportP
 
         LOG.info("Creating renderer beans ...");
         new OpenRoadmInterfaceFactory(mappingUtils, portMapping, openRoadmInterfaces);
-        OpenConfigInterfaceRegistry openConfigInterfaceRegistry = new OpenConfigInterfaceRegistry();
+        OpenConfigProvisioningRegistry openConfigProvisioningRegistry = new OpenConfigProvisioningRegistry();
         DeviceRendererService deviceRendererService = new DeviceRendererServiceImpl(
                 dataBroker,
                 deviceTransactionManager,
@@ -169,14 +169,14 @@ public class TransportPCEImpl extends AbstractLightyModule implements TransportP
                 crossConnect,
                 mappingUtils,
                 portMapping,
-                openConfigInterfaceRegistry);
+                openConfigProvisioningRegistry);
         OtnDeviceRendererService otnDeviceRendererService = new OtnDeviceRendererServiceImpl(
                 crossConnect,
                 openRoadmInterfaces,
                 deviceTransactionManager,
                 mappingUtils,
                 portMapping,
-                openConfigInterfaceRegistry);
+                openConfigProvisioningRegistry);
         //FIXME: need mdsal.binding;api.RpcService from LightyServices
         RpcService rpcService = lightyServices.getRpcConsumerRegistry();
         RendererServiceOperations rendererServiceOperations = new RendererServiceOperationsImpl(

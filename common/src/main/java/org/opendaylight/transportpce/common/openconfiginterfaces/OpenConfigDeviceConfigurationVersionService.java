@@ -9,13 +9,13 @@
 package org.opendaylight.transportpce.common.openconfiginterfaces;
 
 /**
- * Service interface for version-specific OpenConfig interface implementations.
+ * Service interface for version-specific OpenConfig device configuration implementations.
  *
  * <p>Implementations are registered as OSGi services with a version property.
  * This allows dynamic service selection at runtime without classloader conflicts
  * between incompatible YANG model versions (OC200 vs OC560).
  */
-public interface OpenConfigInterfacesVersionService extends OpenConfigInterfaces {
+public interface OpenConfigDeviceConfigurationVersionService extends OpenConfigDeviceConfiguration {
 
     /**
      * Get the version identifier.

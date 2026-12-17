@@ -12,11 +12,9 @@ import static org.opendaylight.transportpce.common.StringConstants.BIDIRECTIONAL
 import static org.opendaylight.transportpce.common.StringConstants.CHASSIS;
 import static org.opendaylight.transportpce.common.StringConstants.CLIENT_TOKEN;
 import static org.opendaylight.transportpce.common.StringConstants.LINECARD;
-import static org.opendaylight.transportpce.common.StringConstants.LOGICAL_CHANNEL;
 import static org.opendaylight.transportpce.common.StringConstants.OPERATINGSYSTEM;
 import static org.opendaylight.transportpce.common.StringConstants.OPTICALCHANNEL;
 import static org.opendaylight.transportpce.common.StringConstants.PORT;
-import static org.opendaylight.transportpce.common.StringConstants.PROT_100GE;
 import static org.opendaylight.transportpce.common.StringConstants.SWITCH;
 import static org.opendaylight.transportpce.common.StringConstants.TRANSCEIVER;
 import static org.opendaylight.transportpce.common.StringConstants.XPDR_MCPROFILE;
@@ -73,7 +71,6 @@ import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.transport.line.comm
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.transport.types.rev250812.PROTETHERNET;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.transport.types.rev250812.TERMINALCLIENT;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.transport.types.rev250812.TERMINALLINE;
-import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.transport.types.rev250812.TRIBUTARYPROTOCOLTYPE;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.open.terminal.meta.data.rev250626.OpenTerminalMetaData;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.open.terminal.meta.data.rev250626.open.terminal.meta.data.line.card.info.LineCard;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.open.terminal.meta.data.rev250626.open.terminal.meta.data.line.card.info.LineCard.XpdrType;
@@ -124,14 +121,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * This class related to port mapping operations for openConfig-560 node.
+ * Port mapping operations for OpenConfig 5.6.0 nodes.
  */
 @org.osgi.service.component.annotations.Component(
         service = OCPortMappingVersionService.class, immediate = true,
         property = "version=5.6.0")
-public class OCPortMappingVersion560 implements OCPortMappingVersionService {
+public class OpenConfigPortMappingOC560 implements OCPortMappingVersionService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(OCPortMappingVersion560.class);
+    private static final Logger LOG = LoggerFactory.getLogger(OpenConfigPortMappingOC560.class);
 
     @org.osgi.service.component.annotations.Reference
     private DataBroker dataBroker;
@@ -152,18 +149,18 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
     /**
      * Default constructor for OSGi DS instantiation.
      */
-    public OCPortMappingVersion560() {
+    public OpenConfigPortMappingOC560() {
     }
 
     /**
-     * constructor of OCPortMappingVersion560.
+     * Constructor for {@link OpenConfigPortMappingOC560}.
      *
      * @param dataBroker
      *            data broker
      * @param deviceTransactionManager
      *            deviceTransactionManager
      */
-    public OCPortMappingVersion560(DataBroker dataBroker, DeviceTransactionManager deviceTransactionManager,
+    public OpenConfigPortMappingOC560(DataBroker dataBroker, DeviceTransactionManager deviceTransactionManager,
                                    OCMetaDataTransaction ocMetaDataTransaction,
                                    NetworkTransactionService networkTransactionService) {
         this.dataBroker = dataBroker;
@@ -341,7 +338,7 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                                 frequencyGHzSet, switchingPoolCounter, portRoles);
                 createClientLcpMapping(nodeId, portComponentList, lcpMap, mappingMap,
                         lineCardMetaDataEntry.orElseThrow(), xpdrIndex, lcpNamingMap, componentList, frequencyGHzSet,
-                        portRoles, logicalChannels);
+                        portRoles);
             } else {
                 LOG.error("Line card entry doesn't exist in meta data for line card component {}", lineCardName);
                 return false;
@@ -600,7 +597,8 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                 LOG.error("Transceiver metadata not found for device transceiver: {}", transceiverComponent.getName());
             }
         }
-        mcCapabilities.put(mcCapabilitiesBuilder.key(), mcCapabilitiesBuilder.build());
+        var mcCapability = mcCapabilitiesBuilder.build();
+        mcCapabilities.put(mcCapability.key(), mcCapability);
         LOG.info("Finished building mc-capability profile for open config XPDR {}", nodeId);
     }
 
@@ -692,7 +690,7 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                     Port1 augmentationPort = portData == null ? null : portData.augmentation(Port1.class);
                     createLcpMapping(nodeId, portComponent, augmentationPort, StringConstants.NETWORK_TOKEN,
                             networkPortId.intValue(), lcpMap, mappingMap, xpdrType, xpdrIndex, componentsList,
-                            supportedIfCapabilities, null, rate, operationalModeList);
+                            supportedIfCapabilities, rate, operationalModeList);
                     network =
                             PortMappingUtils.createXpdrLogicalConnectionPort(xpdrIndex, networkPortId.intValue(),
                                     StringConstants.NETWORK_TOKEN);
@@ -933,8 +931,7 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                 String clientConnectionMapLcp = clientList.stream().findFirst().orElseThrow();
                 mappingMap.put(network, createXpdrMappingObject(null, null, null,
                         null, null, mapping, clientConnectionMapLcp,
-                        null, null, null, null, null,
-                        null, null));
+                        null, null, null, null, null, null));
             }
         }
     }
@@ -965,8 +962,7 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
     protected void createClientLcpMapping(String nodeId, List<Component> portComponentList,  Map<String, String> lcpMap,
                                         Map<String, Mapping> mappingMap, LineCard lineCardMetaData,int xpdrIndex,
                                         Map<String, Set<String>> lcpNamingMap, List<Component> componentsList,
-                                        Set<Float> frequencyGHzSet, Map<String, String> portRoles,
-                                        List<Channel> logicalChannelList) {
+                                        Set<Float> frequencyGHzSet, Map<String, String> portRoles) {
         Map<TransceiverKey, Transceiver> transceiverMetadataMap = getTransceiversListMetaData();
         for (Component portComponent : portComponentList) {
             Port portData = portComponent.getPort();
@@ -1010,7 +1006,7 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                     }
                     createLcpMapping(nodeId, portComponent, augmentationPort, StringConstants.CLIENT_TOKEN,
                             supportedId.intValue(), lcpMap, mappingMap, xpdrType, xpdrIndex, componentsList,
-                            supportedIfCapabilities, logicalChannelList, rate, operationalModeList);
+                            supportedIfCapabilities, rate, operationalModeList);
                     if (xpdrType.getName().equalsIgnoreCase(XpdrType.TPDR.getName())) {
                         String networkConnectionMapLcp = null;
                         for (Map.Entry<String, Set<String>> stringSetEntry : lcpNamingMap.entrySet()) {
@@ -1025,7 +1021,7 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                             mappingMap.put(clientLCPName, createXpdrMappingObject(null, null,
                                     null, null, null, mapping,
                                     networkConnectionMapLcp, null, null, null,
-                                    null, null, rate, operationalModeList));
+                                    null, rate, operationalModeList));
                         }
                     }
                 } else {
@@ -1061,8 +1057,6 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
      *          components List
      * @param supportedIfCapabilities - input
      *           supported if capabilities
-     * @param logicalChannelList - input
-     *           List of logical channels associated with the port
      * @param rate - input
      *           The rate of the port
      * @param operationalModeList - input
@@ -1071,8 +1065,8 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
     protected void createLcpMapping(String nodeId, Component portComponent, Port1 augmentationPort, String token,
                                     int lcpValue, Map<String, String> lcpMap, Map<String, Mapping> mappingMap,
                                     XpdrType xpdrType, int xpdrIndex, List<Component> componentsList,
-                                    Set<SupportedIfCapability> supportedIfCapabilities,
-                                    List<Channel> logicalChannelList, String rate, Set<String> operationalModeList) {
+                                    Set<SupportedIfCapability> supportedIfCapabilities, String rate,
+                                    Set<String> operationalModeList) {
         String lcpName = PortMappingUtils.createXpdrLogicalConnectionPort(xpdrIndex, lcpValue, token);
         String supportingCircuitPackName = getSupportingCircuitPackName(componentsList, portComponent);
         if (supportingCircuitPackName == null) {
@@ -1080,15 +1074,11 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                     portComponent.getName(), nodeId, lcpName);
             return;
         }
-        Set<String> supportedInterfaceSet = null;
-        if (token.equalsIgnoreCase(CLIENT_TOKEN)) {
-            supportedInterfaceSet = createSupportedInterfaces(supportingCircuitPackName, logicalChannelList);
-        }
         lcpMap.put(supportingCircuitPackName + '+' + portComponent.getName(), lcpName);
         Set<String> opticalChannels = getOpticalChannels(componentsList, supportingCircuitPackName);
         mappingMap.put(lcpName, createXpdrMappingObject(nodeId, portComponent, augmentationPort,
                 supportingCircuitPackName, lcpName, null, null, xpdrType,
-                supportedIfCapabilities, token, supportedInterfaceSet, opticalChannels, rate, operationalModeList));
+                supportedIfCapabilities, token, opticalChannels, rate, operationalModeList));
     }
 
     protected Set<String> getOpticalChannels(List<Component> componentsList, String supportingCircuitPackName) {
@@ -1100,69 +1090,6 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                 .map(Component::getName).collect(Collectors.toSet());
     }
 
-
-    /**
-     * This method is to create  supported interfaces.
-     *
-     * @param supportingCircuitPackName - input
-     *            transceiver name of client
-     * @param logicalChannelList - input
-     *            list of channels from device to build supported interface
-     */
-    private Set<String> createSupportedInterfaces(String supportingCircuitPackName, List<Channel> logicalChannelList) {
-        Set<String> supportedInterfaceSet = new LinkedHashSet<>();
-        if (logicalChannelList == null || logicalChannelList.isEmpty()) {
-            return supportedInterfaceSet;
-        }
-        Channel current = logicalChannelList.stream().filter(channel -> {
-            Ingress ingress = channel.getIngress();
-            return ingress != null && ingress.getState() != null
-                    && supportingCircuitPackName.equals(ingress.getState().getTransceiver());
-        }).findFirst().orElse(null);
-        Set<Uint32> visited = new HashSet<>();
-        while (current != null) {
-            if (!visited.add(current.getIndex())) {
-                throw new IllegalArgumentException("Cycle in logical channels at " + current.getIndex());
-            }
-            if (current.getState() != null) {
-                addLogicalChannelToSet(supportedInterfaceSet, current);
-            }
-            if (current.getLogicalChannelAssignments() == null) {
-                break;
-            }
-            var assignment = current.getLogicalChannelAssignments().nonnullAssignment().values().stream().findFirst();
-            if (assignment.isEmpty() || assignment.orElseThrow().getState() == null) {
-                break;
-            }
-            Uint32 next = assignment.orElseThrow().getState().getLogicalChannel();
-            if (next == null) {
-                break;
-            }
-            current = logicalChannelList.stream().filter(channel -> next.equals(channel.getIndex()))
-                    .findFirst().orElseThrow(() -> new IllegalArgumentException("Missing logical channel " + next));
-        }
-        return supportedInterfaceSet;
-    }
-
-    /**
-     * This method is to add  logical channel index to set.
-     *
-     * @param supportedInterfaceSet - output
-     *            logical channel index set
-     * @param channel - input
-     *            channel from device to build supported interface
-     */
-    private void addLogicalChannelToSet(Set<String> supportedInterfaceSet, Channel channel) {
-        TRIBUTARYPROTOCOLTYPE tributaryprotocoltype = channel.getState().getTribProtocol();
-         //TODO:NEC manual requires interface configuration only for the client ethernet.
-        //      Here client ethernet does not have a mapper ODU. May be we can try to make it generic for all types
-        //      of ethernet but enabling it for OTU/ODU will also add network entities like ODU4/ODUCn and currently
-        //      we do not have a way to differentiate client logical channels from network.This can be enhanced.
-        if (tributaryprotocoltype != null && tributaryprotocoltype.toString().contains(PROT_100GE)
-                && supportedInterfaceSet.size() < 2) { //check to avoid adding network logical channel
-            supportedInterfaceSet.add(LOGICAL_CHANNEL + channel.getIndex().toString());
-        }
-    }
 
     /**
      * This method is to get  supporting circuit packname.
@@ -1356,8 +1283,6 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
      *            supported interface capabilities
      * @param token - input
      *           token whether client/network
-     * @param logicalChannelSet - input
-     *              set of logical channels
      * @param opticalChannels - input
      *              set of supported optical channels
      * @param rate - input
@@ -1370,15 +1295,14 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
                                             String supportingCircuitPackName, String logicalConnectionPoint,
                                             Mapping mapping, String connectionMapLcp, XpdrType xpdrType,
                                             Set<SupportedIfCapability> supportedIfCapabilities, String token,
-                                            Set<String> logicalChannelSet, Set<String> opticalChannels,
-                                            String rate, Set<String> operationalModeList) {
+                                            Set<String> opticalChannels, String rate, Set<String> operationalModeList) {
         if (mapping != null && connectionMapLcp != null) {
             // update existing mapping
             return new MappingBuilder(mapping).setConnectionMapLcp(connectionMapLcp).build();
         }
         return createNewXpdrMapping(nodeId, portComponent, augmentationPort,
                 supportingCircuitPackName, logicalConnectionPoint, xpdrType, supportedIfCapabilities,
-                token, logicalChannelSet, opticalChannels, rate, operationalModeList);
+                token, opticalChannels, rate, operationalModeList);
     }
 
     /**
@@ -1400,8 +1324,6 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
      *           supported interface capabilities
      * @param token - input
      *          token whether client/network
-     * @param supportedInterfaceSet - input
-     *           supported interface set
      * @param opticalChannels - input
      *           set of supported optical channels
      * @param rate - input
@@ -1413,8 +1335,8 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
     private Mapping createNewXpdrMapping(String nodeId, Component portComponent, Port1 augmentationPort,
                                          String supportingCircuitPackName, String logicalConnectionPoint,
                                          XpdrType xpdrType, Set<SupportedIfCapability> supportedIfCapabilities,
-                                         String token, Set<String> supportedInterfaceSet, Set<String> opticalChannels,
-                                         String rate, Set<String> operationalModeList) {
+                                         String token, Set<String> opticalChannels, String rate,
+                                         Set<String> operationalModeList) {
         MappingBuilder mpBldr = new MappingBuilder()
                 .withKey(new MappingKey(logicalConnectionPoint))
                 .setLogicalConnectionPoint(logicalConnectionPoint)
@@ -1452,9 +1374,6 @@ public class OCPortMappingVersion560 implements OCPortMappingVersionService {
         OpenconfigInfoBuilder openconfigInfoBuilder = new OpenconfigInfoBuilder();
         if (opticalChannels != null && !opticalChannels.isEmpty()) {
             openconfigInfoBuilder.setSupportedOpticalChannels(opticalChannels);
-        }
-        if (supportedInterfaceSet != null && !supportedInterfaceSet.isEmpty()) {
-            openconfigInfoBuilder.setSupportedInterfaces(supportedInterfaceSet);
         }
         mpBldr.setOpenconfigInfo(openconfigInfoBuilder.build());
         return mpBldr.build();

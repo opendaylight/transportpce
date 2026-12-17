@@ -59,6 +59,7 @@ import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev21
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.ServicePowerSetupInput;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.ServicePowerTurndown;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.olm.rev210618.get.pm.output.Measurements;
+import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.OpenconfigNodeVersion;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.mapping.Mapping;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908.mapping.MappingKey;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.renderer.rev210915.ServiceDeleteInput;
@@ -167,7 +168,7 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                 //      service-implementation-request input(port-name under service a/z-end's rx/tx-direction) and
                 //      getServiceType() is updated to handle appropriate service format.
                 if (isOpenConfig) {
-                    serviceType = ServiceTypes.getOtnServiceType(
+                    serviceType = getOpenConfigServiceType(input.getServiceAEnd().getNodeId(),
                             input.getServiceAEnd().getServiceFormat().getName(), serviceRate);
                 } else {
                     serviceType = ServiceTypes.getServiceType(
@@ -184,9 +185,24 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                         null
                     );
                 }
+                if (serviceType == null) {
+                    LOG.error("Unsupported service format {} and rate {}",
+                            input.getServiceAEnd().getServiceFormat(), serviceRate);
+                    return ModelMappingUtils
+                            .createServiceImplResponse(ResponseCodes.RESPONSE_FAILED, OPERATION_FAILED);
+                }
+                if (StringConstants.SERVICE_TYPE_800GE.equals(serviceType)
+                        && (!isOc560Node(input.getServiceAEnd().getNodeId())
+                            || input.getServiceZEnd() == null
+                            || !isOc560Node(input.getServiceZEnd().getNodeId()))) {
+                    LOG.error("800GE transponder service requires OpenConfig 5.6.0 endpoints");
+                    return ModelMappingUtils
+                            .createServiceImplResponse(ResponseCodes.RESPONSE_FAILED, OPERATION_FAILED);
+                }
                 //TODO a Map might be more indicated here
                 switch (serviceType) {
                     case StringConstants.SERVICE_TYPE_100GE_T:
+                    case StringConstants.SERVICE_TYPE_800GE:
                     case StringConstants.SERVICE_TYPE_400GE:
                     case StringConstants.SERVICE_TYPE_OTU4:
                     case StringConstants.SERVICE_TYPE_OTUC2:
@@ -251,7 +267,7 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                     return ModelMappingUtils
                             .createServiceDeleteResponse(ResponseCodes.RESPONSE_FAILED, OPERATION_FAILED);
                 }
-                PathDescription pathDescription = pathDescriptionOpt.orElseThrow();
+                final PathDescription pathDescription = pathDescriptionOpt.orElseThrow();
                 org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.portmapping.rev260908
                         .network.Nodes mappingNode =
                         portMapping.isNodeExist(service.getServiceAEnd().getNodeId().getValue())
@@ -267,8 +283,9 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                 //      service-implementation-request input(port-name under service a/z-end's rx/tx-direction) and
                 //      getServiceType() is updated to handle appropriate service format.
                 if (isOpenConfig) {
-                    serviceType = ServiceTypes.getOtnServiceType(service.getServiceAEnd().getServiceFormat().getName(),
-                            service.getServiceAEnd().getServiceRate());
+                    serviceType = getOpenConfigServiceType(service.getServiceAEnd().getNodeId().getValue(),
+                            service.getServiceAEnd().getServiceFormat().getName(), service.getServiceAEnd()
+                                    .getServiceRate());
                 } else {
                     serviceType = ServiceTypes.getServiceType(
                             service.getServiceAEnd().getServiceFormat().getName(),
@@ -283,8 +300,24 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                                             .orElseThrow().getPort().getPortName()),
                              null);
                 }
+                if (serviceType == null) {
+                    LOG.error("Unsupported service format {} and rate {}",
+                            service.getServiceAEnd().getServiceFormat(), service.getServiceAEnd().getServiceRate());
+                    return ModelMappingUtils
+                            .createServiceDeleteResponse(ResponseCodes.RESPONSE_FAILED, OPERATION_FAILED);
+                }
+                if (StringConstants.SERVICE_TYPE_800GE.equals(serviceType)
+                        && (!isOc560Node(service.getServiceAEnd().getNodeId().getValue())
+                            || service.getServiceZEnd() == null
+                            || service.getServiceZEnd().getNodeId() == null
+                            || !isOc560Node(service.getServiceZEnd().getNodeId().getValue()))) {
+                    LOG.error("800GE transponder service requires OpenConfig 5.6.0 endpoints");
+                    return ModelMappingUtils
+                            .createServiceDeleteResponse(ResponseCodes.RESPONSE_FAILED, OPERATION_FAILED);
+                }
                 switch (serviceType) {
                     case StringConstants.SERVICE_TYPE_100GE_T:
+                    case StringConstants.SERVICE_TYPE_800GE:
                     case StringConstants.SERVICE_TYPE_400GE:
                     case StringConstants.SERVICE_TYPE_OTU4:
                     case StringConstants.SERVICE_TYPE_OTUC2:
@@ -295,6 +328,7 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                             return ModelMappingUtils
                                     .createServiceDeleteResponse(ResponseCodes.RESPONSE_FAILED, OPERATION_FAILED);
                         }
+
                         break;
                     case StringConstants.SERVICE_TYPE_1GE:
                     case StringConstants.SERVICE_TYPE_10GE:
@@ -319,6 +353,24 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                         .createServiceDeleteResponse(ResponseCodes.RESPONSE_OK, OPERATION_SUCCESSFUL);
             }
         });
+    }
+
+    private String getOpenConfigServiceType(String nodeId, String serviceFormat, Uint32 serviceRate) {
+        if ("Ethernet".equals(serviceFormat) && Uint32.valueOf(800).equals(serviceRate) && isOc560Node(nodeId)) {
+            return ServiceTypes.getServiceType(serviceFormat, serviceRate, null, null);
+        }
+        return ServiceTypes.getOtnServiceType(serviceFormat, serviceRate);
+    }
+
+    private boolean isOc560Node(String nodeId) {
+        if (nodeId == null) {
+            return false;
+        }
+        var node = portMapping.getNode(nodeId);
+        return node != null && node.getDatamodelType() != null
+                && "OPENCONFIG".equals(node.getDatamodelType().getName())
+                && node.getNodeInfo() != null
+                && node.getNodeInfo().getOpenconfigVersion() == OpenconfigNodeVersion._560;
     }
 
     @SuppressFBWarnings(
@@ -823,6 +875,13 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                 serviceName,
                 RpcStatusEx.Pending,
                 "Deleting service path via renderer");
+        List<DeviceRenderingResult> renderingResults = deviceRendering(
+                new RollbackProcessor(), servicePathInputDataAtoZ, servicePathInputDataZtoA);
+        if (renderingResults.isEmpty() || renderingResults.stream().anyMatch(result -> !result.isSuccess())) {
+            sendNotifications(ServicePathNotificationTypes.ServiceDelete, serviceName, RpcStatusEx.Failed,
+                    resultMessage(renderingResults));
+            return false;
+        }
         sendNotificationsWithPathDescription(
                 ServicePathNotificationTypes.ServiceDelete,
                 serviceName,
@@ -830,11 +889,7 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                 OPERATION_SUCCESSFUL,
                 pathDescription,
                 createLinkForNotif(
-                        deviceRendering(
-                                new RollbackProcessor(),
-                                servicePathInputDataAtoZ,
-                                servicePathInputDataZtoA)
-                                .stream()
+                        renderingResults.stream()
                                 .flatMap(rr -> rr.getOtnLinkTps().stream())
                                 .collect(Collectors.toList())),
                 null,
