@@ -30,8 +30,8 @@ import org.opendaylight.transportpce.common.mapping.PortMapping;
 import org.opendaylight.transportpce.common.openconfiginterfaces.OpenConfigInterfacesException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaceException;
 import org.opendaylight.transportpce.common.openroadminterfaces.OpenRoadmInterfaces;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceFactory;
-import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigInterfaceRegistry;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningFactory;
+import org.opendaylight.transportpce.renderer.openconfiginterface.OpenConfigProvisioningRegistry;
 import org.opendaylight.transportpce.renderer.openroadminterface.OpenRoadmInterfaceFactory;
 import org.opendaylight.yang.gen.v1.http.openconfig.net.yang.transport.types.rev230208.AdminStateType;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.device.renderer.rev260212.OtnServicePathInput;
@@ -64,7 +64,7 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
     private final OpenRoadmInterfaces openRoadmInterfaces;
     private final DeviceTransactionManager deviceTransactionManager;
     private final PortMapping portMapping;
-    private final OpenConfigInterfaceFactory openConfigInterfaceFactory;
+    private final OpenConfigProvisioningFactory openConfigProvisioningFactory;
 
     @Activate
     public OtnDeviceRendererServiceImpl(@Reference CrossConnect crossConnect,
@@ -72,13 +72,14 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
             @Reference DeviceTransactionManager deviceTransactionManager,
             @Reference MappingUtils mappingUtils,
             @Reference PortMapping portMapping,
-            @Reference OpenConfigInterfaceRegistry openConfigInterfaceRegistry) {
+            @Reference OpenConfigProvisioningRegistry openConfigProvisioningRegistry) {
         this.crossConnect = crossConnect;
         this.openRoadmInterfaces = openRoadmInterfaces;
         this.deviceTransactionManager = deviceTransactionManager;
         this.openRoadmInterfaceFactory = new OpenRoadmInterfaceFactory(mappingUtils, portMapping, openRoadmInterfaces);
         this.portMapping = portMapping;
-        this.openConfigInterfaceFactory = new OpenConfigInterfaceFactory(openConfigInterfaceRegistry);
+        this.openConfigProvisioningFactory = new OpenConfigProvisioningFactory(
+                openConfigProvisioningRegistry, mappingUtils);
 
     }
 
@@ -92,10 +93,17 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
                     .setResult("Error - service-type and service-rate must be present")
                     .build();
         }
+        if (serviceType == null) {
+            return new OtnServicePathOutputBuilder()
+                    .setSuccess(false)
+                    .setResult("Unsupported service format %s and rate %s"
+                            .formatted(input.getServiceFormat(), input.getServiceRate()))
+                    .build();
+        }
         List<NodeInterface> nodeInterfaces = new ArrayList<>();
         CopyOnWriteArrayList<LinkTp> otnLinkTps = new CopyOnWriteArrayList<>();
         boolean isOpenConfig = false;
-        if (input.getNodes() != null) {
+        if (input.getNodes() != null && !input.getNodes().isEmpty()) {
             //Based on first node's datamodelType we decide the flow for OpenConfig or OpenRoadm
             Nodes nodes = input.getNodes().stream().findFirst().orElseThrow();
             if (nodes.getNodeId() != null) {
@@ -109,6 +117,9 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
         }
         try {
             switch (serviceType) {
+                case StringConstants.SERVICE_TYPE_800GE:
+                    return new OtnServicePathOutputBuilder().setSuccess(false)
+                            .setResult("800GE transponders require service-path").build();
                 case StringConstants.SERVICE_TYPE_1GE:
                 case StringConstants.SERVICE_TYPE_10GE:
                 case StringConstants.SERVICE_TYPE_100GE_M:
@@ -167,7 +178,7 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
             return new OtnServicePathOutputBuilder()
                     .setSuccess(false)
                     .setNodeInterface(nodeInterfacesMap)
-                    .setResult("Service path set-up failed")
+                    .setResult("Service path set-up failed: " + e.getMessage())
                     .setLinkTp(otnLinkTps)
                     .build();
         }
@@ -221,7 +232,7 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
     private void configPortAdminState(String nodeId, String clientTp, NodeInterfaceBuilder nodeInterfaceBuilder)
             throws OpenConfigInterfacesException {
         try {
-            Set<String> nodeName = this.openConfigInterfaceFactory
+            Set<String> nodeName = this.openConfigProvisioningFactory
                     .configurePortAdminState(nodeId, clientTp, AdminStateType.ENABLED);
             nodeInterfaceBuilder.setPortId(nodeName);
         } catch (OpenConfigInterfacesException e) {
@@ -238,6 +249,17 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
     // Raw types use are discouraged since they lack type safety.
     // Resulting Problems are observed at run time and not at compile time
     public OtnServicePathOutput deleteOtnServicePath(OtnServicePathInput input, String serviceType) {
+        if (serviceType == null) {
+            return new OtnServicePathOutputBuilder()
+                    .setResult("Unsupported service format %s and rate %s"
+                            .formatted(input.getServiceFormat(), input.getServiceRate()))
+                    .setSuccess(false)
+                    .build();
+        }
+        if (StringConstants.SERVICE_TYPE_800GE.equals(serviceType)) {
+            return new OtnServicePathOutputBuilder().setSuccess(false)
+                    .setResult("800GE transponders require service-path").build();
+        }
         if (input.getNodes() == null) {
             LOG.error("Unable to delete otn service path. input nodes = null");
             return new OtnServicePathOutputBuilder()
@@ -253,7 +275,6 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
         ForkJoinTask forkJoinTask = forkJoinPool.submit(() -> nodes.parallelStream().forEach(node -> {
             String nodeId = node.getNodeId();
             LOG.info("Deleting service setup on node {}", nodeId);
-            String networkTp = node.getNetworkTp();
             if (!this.deviceTransactionManager.isDeviceMounted(nodeId)) {
                 String result = nodeId + " is not mounted on the controller";
                 results.add(result);
@@ -279,12 +300,11 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
                     }
                 } else {
                     LOG.error("Service-type {} not managed yet", serviceType);
-                    new OtnServicePathOutputBuilder()
-                            .setSuccess(false)
-                            .setResult("Service-type not managed")
-                            .build();
+                    results.add("Service-type " + serviceType + " not managed");
+                    success.set(false);
                 }
             } else {
+                String networkTp = node.getNetworkTp();
                 if (networkTp == null || input.getServiceRate() == null || input.getServiceFormat() == null) {
                     LOG.error("destination ({}) or service-rate ({}) or service-format ({}) is null.",
                             networkTp, input.getServiceRate(), input.getServiceFormat());
@@ -423,19 +443,19 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
         String clientTp = node.getClientTp();
         if ((clientTp != null) && clientTp.contains(StringConstants.CLIENT_TOKEN)) {
             try {
-                this.openConfigInterfaceFactory.configurePortAdminState(node.getNodeId(), clientTp,
+                this.openConfigProvisioningFactory.configurePortAdminState(node.getNodeId(), clientTp,
                         AdminStateType.DISABLED);
-                /*Set<String> opticalChannels = this.openConfigInterfaceFactory
+                /*Set<String> opticalChannels = this.openConfigProvisioningFactory
                         .configureClientOpticalChannel(node.getNodeId(), clientTp, "TRUE");
                 LOG.info("Client optical channel disabled for {} ", opticalChannels);
                 try {
-                    Set<String> clientInterface = this.openConfigInterfaceFactory
+                    Set<String> clientInterface = this.openConfigProvisioningFactory
                             .configureClientInterface(node.getNodeId(), clientTp, false);
                     LOG.info("Client interfaces disabled for {} ", clientInterface);
                 } catch (OpenConfigInterfacesException ex) {
                     LOG.error("Failed to disable Client interfaces for node id {}", node.getNodeId());
                 }*/
-                this.openConfigInterfaceFactory.configureTransceiversTxLaser(node.getNodeId(), clientTp,
+                this.openConfigProvisioningFactory.configureTransceiversTxLaser(node.getNodeId(), clientTp,
                         List.of(1, 2, 3, 4), false);
                 Mapping mapping = portMapping.getMapping(node.getNodeId(), clientTp);
                 portMapping.updateMapping(node.getNodeId(), mapping);
@@ -456,6 +476,7 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
                         .setTpId(clientTp)
                         .build();
             }
+
         }
         return linkTp;
     }
@@ -732,7 +753,7 @@ public class OtnDeviceRendererServiceImpl implements OtnDeviceRendererService {
     private void configureClientTransceiver(String nodeId, String clientTp, NodeInterfaceBuilder nodeInterfaceBuilder)
             throws OpenConfigInterfacesException {
         try {
-            String transceiver = this.openConfigInterfaceFactory
+            String transceiver = this.openConfigProvisioningFactory
                     .configureTransceiversTxLaser(nodeId, clientTp, List.of(1, 2, 3, 4), true);
             nodeInterfaceBuilder.setTransceiverId(Set.of(transceiver));
         } catch (OpenConfigInterfacesException e) {

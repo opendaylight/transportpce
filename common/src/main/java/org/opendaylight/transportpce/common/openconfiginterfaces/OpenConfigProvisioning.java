@@ -12,14 +12,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * OpenConfigInterfaceConfiguration provides version-agnostic interface for configuring
- * OpenConfig components and interfaces. Implementations are registered via OSGI for
+ * Version-agnostic provisioning of OpenConfig ports, components, interfaces and logical channels.
+ * Implementations are registered via OSGI for
  * specific OpenConfig versions (OC2.0.0, OC5.6.0, etc.).
  *
  * <p>Note: This interface uses Object types for version-specific YANG models to remain
  * completely version-agnostic. Implementations will handle version-specific type casting.
  */
-public interface OpenConfigInterfaceConfiguration {
+public interface OpenConfigProvisioning {
 
     /**
      * Get the OpenConfig version supported by this implementation.
@@ -29,7 +29,8 @@ public interface OpenConfigInterfaceConfiguration {
     String getOpenConfigVersion();
 
     /**
-     * Configure port admin state (enable/disable).
+     * Configure port admin state (enable/disable). OpenConfig 2.0.0 configures the port component
+     * directly, while OpenConfig 5.6.0 configures the logical channels associated with the port.
      *
      * @param nodeId node to be provisioned
      * @param logicalConnPoint logical connection point/termination point
@@ -141,4 +142,5 @@ public interface OpenConfigInterfaceConfiguration {
      */
     Set<String> configureInterface(String nodeId, Set<String> interfaceIds, boolean enableState)
             throws OpenConfigInterfacesException;
+
 }

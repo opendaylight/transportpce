@@ -77,6 +77,7 @@ public final class StringConstants {
     public static final String SERVICE_TYPE_OTUC4 = "OTUC4";
 
     public static final String SERVICE_TYPE_400GE = "400GE";
+    public static final String SERVICE_TYPE_800GE = "800GE";
 
     public static final String SERVICE_TYPE_10GE = "10GE";
 
@@ -124,6 +125,7 @@ public final class StringConstants {
         entry(StringConstants.SERVICE_TYPE_OTU4, Uint64.valueOf(100)),
         entry(StringConstants.SERVICE_TYPE_ODU4, Uint64.valueOf(100)),
         entry(StringConstants.SERVICE_TYPE_400GE, Uint64.valueOf(400)),
+        entry(StringConstants.SERVICE_TYPE_800GE, Uint64.valueOf(800)),
         entry(StringConstants.SERVICE_TYPE_OTUC4, Uint64.valueOf(400)),
         entry(StringConstants.SERVICE_TYPE_OTUC3, Uint64.valueOf(300)),
         entry(StringConstants.SERVICE_TYPE_OTUC2, Uint64.valueOf(200)));

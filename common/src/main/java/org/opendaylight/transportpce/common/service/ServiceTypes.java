@@ -44,6 +44,9 @@ public final class ServiceTypes {
                 return null;
 
             case "Ethernet":
+                if (Uint32.valueOf(800).equals(serviceRate)) {
+                    return StringConstants.SERVICE_TYPE_800GE;
+                }
                 if (Uint32.valueOf(400).equals(serviceRate)) {
                     return StringConstants.SERVICE_TYPE_400GE;
                 }

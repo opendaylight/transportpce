@@ -124,14 +124,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * This class related to port mapping operations for openConfig-200 node.
+ * Port mapping operations for OpenConfig 2.0.0 nodes.
  */
 @org.osgi.service.component.annotations.Component(
         service = OCPortMappingVersionService.class, immediate = true,
         property = "version=2.0.0")
-public class OCPortMappingVersion200 implements OCPortMappingVersionService {
+public class OpenConfigPortMappingOC200 implements OCPortMappingVersionService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(OCPortMappingVersion200.class);
+    private static final Logger LOG = LoggerFactory.getLogger(OpenConfigPortMappingOC200.class);
 
     @org.osgi.service.component.annotations.Reference
     private DataBroker dataBroker;
@@ -152,18 +152,18 @@ public class OCPortMappingVersion200 implements OCPortMappingVersionService {
     /**
      * Default constructor for OSGi DS instantiation.
      */
-    public OCPortMappingVersion200() {
+    public OpenConfigPortMappingOC200() {
     }
 
     /**
-     * constructor of OCPortMappingVersion200.
+     * Constructor for {@link OpenConfigPortMappingOC200}.
      *
      * @param dataBroker
      *            data broker
      * @param deviceTransactionManager
      *            deviceTransactionManager
      */
-    public OCPortMappingVersion200(DataBroker dataBroker, DeviceTransactionManager deviceTransactionManager,
+    public OpenConfigPortMappingOC200(DataBroker dataBroker, DeviceTransactionManager deviceTransactionManager,
                                    OCMetaDataTransaction ocMetaDataTransaction,
                                    NetworkTransactionService networkTransactionService) {
         this.dataBroker = dataBroker;
@@ -451,7 +451,8 @@ public class OCPortMappingVersion200 implements OCPortMappingVersionService {
                 LOG.error("Transceiver metadata not found for device transceiver: {}", transceiverComponent.getName());
             }
         }
-        mcCapabilities.put(mcCapabilitiesBuilder.key(), mcCapabilitiesBuilder.build());
+        var mcCapability = mcCapabilitiesBuilder.build();
+        mcCapabilities.put(mcCapability.key(), mcCapability);
         LOG.info("Finished building mc-capability profile for open config XPDR {}", nodeId);
     }
 
