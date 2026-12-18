@@ -86,6 +86,19 @@ public class TapiInitialORMapping {
 
     public boolean performServInitialMapping(String serviceName) {
         LOG.info("Convert OpenROADM service {} to TAPI", serviceName);
+        long timer = 0;
+        long macroTimer = 100000;
+        while (!this.serviceDataStoreOperations.getServicePath(serviceName).isPresent()) {
+            timer++;
+            if (timer == macroTimer) {
+                macroTimer = macroTimer + 100000;
+            }
+            if (timer > 100000000) {
+                LOG.info("TIMER Exceeded while waiting for service {} to be copied to OR DS before copying to TAPI",
+                    serviceName);
+                break;
+            }
+        }
         Optional<Services> optService = this.serviceDataStoreOperations.getService(serviceName);
         if (!optService.isPresent()) {
             LOG.warn("Service {} not found in datastore, aborting.", serviceName);

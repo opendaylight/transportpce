@@ -269,7 +269,7 @@ public class PceGraph {
                 }
 
                 PcePathDescription pathDesc = new PcePathDescription(getPceLinkFromEdgeList(path.getEdgeList()),
-                    allPceLinks, pceResult);
+                    allPceLinks, allPceNodes, pceResult);
                 pceResult = pathDesc.buildDescriptions();
                 final int kkpathorder = firstStepKpathOrderInHybidPathComputation;
                 LOG.info("2nd step of cross-domain path computation process : Entering in transcription process");
@@ -379,7 +379,7 @@ public class PceGraph {
                         LOG.info("1st step of cross-domain PC process : ORSubPathImpairmentsAtoZ = {}",
                             this.openRoadmAtoZSubPathImpairments);
                         PcePathDescription pathDesc = new PcePathDescription(getPceLinkListFromSubgraphPath(
-                            subGraphPathMap.get(kpathorder).get(subPathPointer)),allPceLinks, pceResult);
+                            subGraphPathMap.get(kpathorder).get(subPathPointer)),allPceLinks, allPceNodes, pceResult);
                         pceResult = pathDesc.buildDescriptions();
                         if (this.atoZPathDescription.get(kpathorder) == null) {
                             this.atoZPathDescription.computeIfAbsent(kpathorder, key -> new HashMap<>())
@@ -484,6 +484,7 @@ public class PceGraph {
                     }
                 }
                 if (pcdpa.getIsSecondStepSuccessfullyFinished()) {
+                    LOG.info("SUCCESSFULL PC on TAPI Domain for the Kpath order = {}, FIRST STEP PC can END", korder);
                     break;
                 }
             }
@@ -491,6 +492,7 @@ public class PceGraph {
             // FirstPath computation. The 2nd step of the process (another instance of PceGraph) has ended, successfully
             // or was terminated (timer exceeded / no Path found)
             if (pcdpa.getIsSecondStepSuccessfullyFinished()) {
+                PathComputationServiceImpl.setIsSecondStepHybrid(false);
                 PceCrossDomainOrchestrator.setNumberOfPathEltOfSuccessfullPC(pathElementList.size());
                 LOG.info("PC on TAPI Domain SUCCEEDED for the Kpath order = {}", lastLoopKey);
                 // The result of first step Path computation includes a path description corresponding to the initial

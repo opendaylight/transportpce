@@ -156,6 +156,8 @@ public class PceNotificationHandler implements PceListener {
                 .isSuccess()) {
             LOG.error("Service Path not created in datastore !");
         }
+        LOG.info("PceNotificationHandler : Service {} and servicePath Path created in datastore !",
+            input.getServiceCreateInput().getServiceName());
         ServiceImplementationRequestInput serviceImplementationRequest =
             ModelMappingUtils.createServiceImplementationRequest(input, pathDescription);
         LOG.info("Sending serviceImplementation request : {}", serviceImplementationRequest);

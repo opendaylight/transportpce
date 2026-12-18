@@ -89,8 +89,8 @@ public class TapiSbiRendererNotificationHandler {
         tapiSbiServiceRpcResultSp = notification;
         this.serviceUuid = getUuidFromInput(notification.getServiceName());
         int notifType = tapiSbiServiceRpcResultSp.getNotificationType().getIntValue();
-        LOG.info("Renderer '{}' Notification received : {} with ServiceName = {}, and notiftype = {}",
-            tapiSbiServiceRpcResultSp.getNotificationType().getName(), notification,
+        LOG.info("Renderer '{}' Notification received with ServiceName = {}, and notiftype = {}",
+            tapiSbiServiceRpcResultSp.getNotificationType().getName(),
             tapiSbiServiceRpcResultSp.getServiceName(), notifType);
 
         switch (notifType) {
@@ -113,7 +113,7 @@ public class TapiSbiRendererNotificationHandler {
      * @param notification RendererRpcResultSp
      */
     private void onServiceImplementationResult(TapiSbiRendererRpcResultSp notification) {
-        LOG.info("TapiSbiRendererListener : Notification {} received with status message = {}",
+        LOG.info("TapiSbiRendererNotificationHandler : Notification {} received with status message = {}",
             tapiSbiServiceRpcResultSp.getNotificationType().getName(), tapiSbiServiceRpcResultSp.getStatusMessage());
         switch (tapiSbiServiceRpcResultSp.getStatus()) {
             case Successful:

@@ -82,7 +82,7 @@ public class PcePathDescriptionTests extends AbstractTest {
         Map<LinkId, PceLink> map = Map.of(
             new LinkId("OpenROADM-3-2-DEG1-DEG1-TTP-TXtoOpenROADM-3-1-DEG1-DEG1-TTP-RX"), pceLink,
             new LinkId("OpenROADM-3-1-DEG1-DEG1-TTP-RXtoOpenROADM-3-2-DEG1-DEG1-TTP-TX"), pceLink);
-        pcePathDescription = new PcePathDescription(List.of(pceLink), map, pceResult);
+        pcePathDescription = new PcePathDescription(List.of(pceLink), map, null, pceResult);
     }
 
     @Test

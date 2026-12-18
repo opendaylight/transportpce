@@ -94,7 +94,7 @@ public class TapiSbiProvider {
         LOG.debug("Sbi Topology Listener Registration in TapiSbiProvider : {}", rendererlistenerRegistration);
         listeners.add(sbiServicelistenerRegistration);
         Pce2ndStepPCNotificationHandler pce2ndStepNH = new Pce2ndStepPCNotificationHandler(notificationPublishService,
-            serviceDataStoreOperations, tapiSbiRendererOperations);
+            serviceDataStoreOperations, tapiSbiRendererOperations, dataBroker, networkTransactionService, tapiContext);
         pceListenerRegistration = notificationService
             .registerCompositeListener(pce2ndStepNH.getCompositeListener());
         LOG.debug("Pce Listener Registration in TapiSbiProvider : {}", pceListenerRegistration);

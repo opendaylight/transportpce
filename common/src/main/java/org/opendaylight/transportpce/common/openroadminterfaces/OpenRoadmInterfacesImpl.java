@@ -75,7 +75,8 @@ public class OpenRoadmInterfacesImpl implements OpenRoadmInterfaces {
     public <T> Optional<T>  getInterface(String nodeId, String interfaceName) throws OpenRoadmInterfaceException {
 
         String openRoadmVersion = mappingUtils.getOpenRoadmVersion(nodeId);
-        LOG.info("Interface get request received for node {} with version {}", nodeId, openRoadmVersion);
+        LOG.info("Interface {} get request received for node {} with version {}",
+            interfaceName, nodeId, openRoadmVersion);
         switch (openRoadmVersion) {
             case OPENROADM_DEVICE_VERSION_2_2_1:
                 return (Optional<T>) openRoadmInterfacesImpl221.getInterface(nodeId,interfaceName);

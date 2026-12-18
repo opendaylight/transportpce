@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.opendaylight.mdsal.binding.api.DataBroker;
 import org.opendaylight.mdsal.binding.api.ReadTransaction;
 import org.opendaylight.mdsal.binding.api.WriteTransaction;
@@ -148,7 +149,13 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
         LOG.info("setup service path for input {} and direction {}", input, direction);
         List<Nodes> nodes = new ArrayList<>();
         if (input.getNodes() != null) {
-            nodes.addAll(input.getNodes());
+
+            for (Nodes entry : input.getNodes()) {
+                if(!entry.getNodeId().equals(StringConstants.SBI_TAPI_NODE)) {
+                    nodes.add(entry);
+                }
+            }
+            //nodes.addAll(input.getNodes());
         }
         // Register node for suppressing alarms
         if (!alarmSuppressionNodeRegistration(input)) {
@@ -912,6 +919,7 @@ public class DeviceRendererServiceImpl implements DeviceRendererService {
             LOG.error(result);
             return new CreateOtsOmsOutputBuilder().setResult(result).setSuccess(false).build();
         }
+        LOG.info("Successfully created OTS/OMS interface on node {} and updated portMapping", input.getNodeId());
         return new CreateOtsOmsOutputBuilder()
                 .setResult("Interfaces %s - %s successfully created on node %s"
                         .formatted(otsInterface, omsInterface, input.getNodeId()))

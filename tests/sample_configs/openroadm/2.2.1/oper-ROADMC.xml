@@ -307,6 +307,12 @@
           <circuit-pack-name></circuit-pack-name>
           <port-name></port-name>
         </partner-port>
+        <interfaces>
+          <interface-name>OTS-DEG2-TTP-TXRX</interface-name>
+        </interfaces>
+        <interfaces>
+          <interface-name>OMS-DEG2-TTP-TXRX</interface-name>
+        </interfaces>
         <logical-connection-point>DEG2-TTP-TXRX</logical-connection-point>
         <supported-interface-capability xmlns:x="http://org/openroadm/port/types">x:if-OTS</supported-interface-capability>
         <supported-interface-capability xmlns:x="http://org/openroadm/port/types">x:if-OMS</supported-interface-capability>
@@ -507,8 +513,8 @@
         <curr-speed>1000</curr-speed>
         <curr-duplex>FULL</curr-duplex>
       </ethernet>
-   </interface>
-   <interface>
+    </interface>
+    <interface>
       <name>1GE-interface-2</name>
       <supporting-circuit-pack-name>2/0/ETH-PLUG</supporting-circuit-pack-name>
       <supporting-port>ETH-PLUG</supporting-port>
@@ -523,8 +529,8 @@
         <curr-speed>1000</curr-speed>
         <curr-duplex>FULL</curr-duplex>
       </ethernet>
-   </interface>
-   <interface>
+    </interface>
+    <interface>
       <name>OTS-DEG1-TTP-TXRX</name>
       <supporting-circuit-pack-name>1/0</supporting-circuit-pack-name>
       <supporting-port>L1</supporting-port>
@@ -537,7 +543,7 @@
         <span-loss-receive>15</span-loss-receive>
         <ingress-span-loss-aging-margin>0</ingress-span-loss-aging-margin>
       </ots>
-   </interface>
+    </interface>
     <interface>
       <name>OMS-DEG1-TTP-TXRX</name>
       <supporting-circuit-pack-name>1/0</supporting-circuit-pack-name>
@@ -549,7 +555,31 @@
       <operational-state>inService</operational-state>
       <administrative-state>inService</administrative-state>
     </interface>
-
+    <interface>
+      <name>OTS-DEG2-TTP-TXRX</name>
+      <supporting-circuit-pack-name>1/0</supporting-circuit-pack-name>
+      <supporting-port>L1</supporting-port>
+      <type xmlns:openROADM-if="http://org/openroadm/interfaces">openROADM-if:opticalTransport</type>
+      <operational-state>inService</operational-state>
+      <administrative-state>inService</administrative-state>
+      <ots xmlns="http://org/openroadm/optical-transport-interfaces">
+        <fiber-type>smf</fiber-type>
+        <span-loss-transmit>6</span-loss-transmit>
+        <span-loss-receive>15</span-loss-receive>
+        <ingress-span-loss-aging-margin>0</ingress-span-loss-aging-margin>
+      </ots>
+    </interface>
+    <interface>
+      <name>OMS-DEG2-TTP-TXRX</name>
+      <supporting-circuit-pack-name>1/0</supporting-circuit-pack-name>
+      <supporting-port>L1</supporting-port>
+      <supporting-interface>OTS-DEG2-TTP-TXRX</supporting-interface>
+      <type xmlns:openROADM-if="http://org/openroadm/interfaces">openROADM-if:openROADMOpticalMultiplex</type>
+      <description>TBD</description>
+      <circuit-id>TBD</circuit-id>
+      <operational-state>inService</operational-state>
+      <administrative-state>inService</administrative-state>
+    </interface>
     <protocols>
       <lldp xmlns="http://org/openroadm/lldp">
         <global-config>

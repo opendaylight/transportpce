@@ -50,6 +50,7 @@ public class TapiServiceNotificationHandler {
                 && notification.getNotificationType().getServiceNotificationTypes() != null
                 && notification.getNotificationType().getServiceNotificationTypes()
                     .equals(ServiceNotificationTypes.ServiceCreateResult)) {
+
             openRoadmServiceCopier.copyToTapi(notification.getServiceName());
         }
     }

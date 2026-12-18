@@ -117,6 +117,8 @@ public class PathComputationServiceImpl implements PathComputationService {
         this.notification = servicePathRpcResultBuilder.build();
         try {
             notificationPublishService.putNotification(this.notification);
+            LOG.info("PCSI: send notification ServicePathRpcResult of ServicePathNotifType = {} with "
+                + "2ndStehybrid: {} and RPcStatusEx = {}", servicePathNotificationTypes, is2ndStepHybrid, rpcStatusEx);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             LOG.info("notification offer rejected: ", e);

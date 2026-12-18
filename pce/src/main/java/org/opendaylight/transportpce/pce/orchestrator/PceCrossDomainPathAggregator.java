@@ -45,6 +45,7 @@ import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev2
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirection;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.endpoint.TxDirectionKey;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.service.types.rev250530.service.port.PortBuilder;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.common.state.types.rev191129.State;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInput;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530.ServiceCreateInputBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.DomainTypeEnum;
@@ -880,6 +881,27 @@ public final class PceCrossDomainPathAggregator {
                     : allpceNodes.get(lastNodeUuid).getNodeId().getValue();
                 firstNodeId = "aa" + allpceNodes.get(firstNodeUuid).getParentNodeUuid().getValue();
                 lastNodeId = "aa" + allpceNodes.get(lastNodeUuid).getParentNodeUuid().getValue();
+                // Corrections to move from disagregated to aggregated nodes also required on a/z Tx/Rx maps
+                atxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr.setPort(new PortBuilder()
+                        .setPortName(atxMap.get(new TxDirectionKey(Uint8.ZERO)).getPort().getPortName())
+                        .setPortDeviceName(allpceNodes.get(firstNodeUuid).getParentNodeUuid().getValue())
+                        .build())
+                    .build());
+                arxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr.setPort(new PortBuilder()
+                        .setPortName(arxMap.get(new RxDirectionKey(Uint8.ZERO)).getPort().getPortName())
+                        .setPortDeviceName(allpceNodes.get(firstNodeUuid).getParentNodeUuid().getValue())
+                        .build())
+                    .build());
+                ztxMap.put(new TxDirectionKey(Uint8.ZERO), txdirBldr.setPort(new PortBuilder()
+                        .setPortName(ztxMap.get(new TxDirectionKey(Uint8.ZERO)).getPort().getPortName())
+                        .setPortDeviceName(allpceNodes.get(lastNodeUuid).getParentNodeUuid().getValue())
+                        .build())
+                    .build());
+                zrxMap.put(new RxDirectionKey(Uint8.ZERO), rxdirBldr.setPort(new PortBuilder()
+                        .setPortName(zrxMap.get(new RxDirectionKey(Uint8.ZERO)).getPort().getPortName())
+                        .setPortDeviceName(allpceNodes.get(lastNodeUuid).getParentNodeUuid().getValue())
+                        .build())
+                    .build());
             }
 
             var servAendBldr = new org.opendaylight.yang.gen.v1.http.org.openroadm.service.rev250530
@@ -960,7 +982,7 @@ public final class PceCrossDomainPathAggregator {
                         newnodeId = node.getNodeId();
                     }
                     node = new NodeBuilder().setNodeId(newnodeId).build();
-                    Resource resource = new ResourceBuilder().setResource(node).build();
+                    Resource resource = new ResourceBuilder().setResource(node).setState(State.InService).build();
                     AToZ az = new AToZBuilder().setId(newnodeId).withKey(entry.getKey()).setResource(resource).build();
                     atoZMap.put(az.key(), az);
                     nodeList.add(newnodeId);
@@ -985,7 +1007,7 @@ public final class PceCrossDomainPathAggregator {
                             .pathdescription.rev260422.pce.resource.resource.resource.TerminationPointBuilder()
                         .setTpNodeId(newnodeId)
                         .setTpId(tpoint.getTpId()).build();
-                    Resource resource = new ResourceBuilder().setResource(newtpoint).build();
+                    Resource resource = new ResourceBuilder().setResource(newtpoint).setState(State.InService).build();
                     AToZ az = new AToZBuilder().setId(tpoint.getTpId()).withKey(entry.getKey())
                         .setResource(resource).build();
                     atoZMap.put(az.key(), az);
@@ -1031,7 +1053,7 @@ public final class PceCrossDomainPathAggregator {
                         newnodeId = node.getNodeId();
                     }
                     node = new NodeBuilder().setNodeId(newnodeId).build();
-                    Resource resource = new ResourceBuilder().setResource(node).build();
+                    Resource resource = new ResourceBuilder().setResource(node).setState(State.InService).build();
                     ZToA za = new ZToABuilder().setId(newnodeId).withKey(entry.getKey()).setResource(resource).build();
                     ztoAMap.put(za.key(), za);
                     nodeList.add(newnodeId);
@@ -1056,7 +1078,7 @@ public final class PceCrossDomainPathAggregator {
                             .pathdescription.rev260422.pce.resource.resource.resource.TerminationPointBuilder()
                         .setTpNodeId(newnodeId)
                         .setTpId(tpoint.getTpId()).build();
-                    Resource resource = new ResourceBuilder().setResource(newtpoint).build();
+                    Resource resource = new ResourceBuilder().setResource(newtpoint).setState(State.InService).build();
                     ZToA za = new ZToABuilder().setId(tpoint.getTpId()).withKey(entry.getKey())
                         .setResource(resource).build();
                     ztoAMap.put(za.key(), za);

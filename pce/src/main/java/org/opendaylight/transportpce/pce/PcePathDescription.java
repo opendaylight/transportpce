@@ -17,12 +17,14 @@ import org.opendaylight.transportpce.common.StringConstants;
 import org.opendaylight.transportpce.common.fixedflex.GridConstant;
 import org.opendaylight.transportpce.common.fixedflex.GridUtils;
 import org.opendaylight.transportpce.pce.networkanalyzer.PceLink;
+import org.opendaylight.transportpce.pce.networkanalyzer.PceNode;
 //import org.opendaylight.transportpce.pce.networkanalyzer.PceORLink;
 import org.opendaylight.transportpce.pce.networkanalyzer.PceResult;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.optical.channel.types.rev250328.FrequencyGHz;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.optical.channel.types.rev250328.FrequencyTHz;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.optical.channel.types.rev250328.ModulationFormat;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.common.state.types.rev191129.State;
+import org.opendaylight.yang.gen.v1.http.org.openroadm.network.types.rev250530.OpenroadmNodeType;
 import org.opendaylight.yang.gen.v1.http.org.openroadm.otn.common.types.rev250530.OpucnTribSlotDef;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.AToZDirectionBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.path.description.ZToADirectionBuilder;
@@ -38,6 +40,7 @@ import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdes
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.resource.resource.NodeBuilder;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.resource.resource.TerminationPoint;
 import org.opendaylight.yang.gen.v1.http.org.transportpce.b.c._interface.pathdescription.rev260422.pce.resource.resource.resource.TerminationPointBuilder;
+import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226.NodeId;
 import org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.topology.rev180226.LinkId;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.common.rev221121.OperationalState;
 import org.opendaylight.yangtools.yang.common.Decimal64;
@@ -53,20 +56,24 @@ public class PcePathDescription {
     private Map<Integer, List<PceLink>> pathAtoZmap = new HashMap<>();
     private PceResult rc;
     private Map<LinkId, PceLink> allPceLinks = null;
+    private Map<NodeId, PceNode> allPceNodes = null;
     private String aendOperationalMode;
     private String zendOperationalMode;
 
-    public PcePathDescription(List<PceLink> pathAtoZ, Map<LinkId, PceLink> allPceLinks, PceResult rc) {
+    public PcePathDescription(List<PceLink> pathAtoZ, Map<LinkId, PceLink> allPceLinks,
+            Map<NodeId, PceNode> allPceNodes, PceResult rc) {
         super();
         this.allPceLinks = allPceLinks;
+        this.allPceNodes = allPceNodes;
         this.pathAtoZ = pathAtoZ;
         this.rc = rc;
     }
 
     public PcePathDescription(Map<Integer, List<PceLink>> mapOfAtoZpath,
-            Map<LinkId, PceLink> allPceLinks, PceResult rc) {
+            Map<LinkId, PceLink> allPceLinks, Map<NodeId, PceNode> allPceNodes, PceResult rc) {
         super();
         this.allPceLinks = allPceLinks;
+        this.allPceNodes = allPceNodes;
         this.pathAtoZmap = mapOfAtoZpath;
         this.rc = rc;
     }
@@ -286,6 +293,15 @@ public class PcePathDescription {
 //            tpName = path.get(0).getSourceTP().getValue();
 //            LOG.info("PcePathDescription Line230 build AtoZ : link0 ClientA is null, retrieve sourceTp = {}", tpName);
 //        }
+        if (tpName == null || tpName.isBlank()) {
+            // For the Cross-domain use-case we can have ROADM nodes for which we need to have the tp even if they are
+            // first or the last node of the path.
+            if (allPceNodes.get(new NodeId(path.get(0).getSourceId())) != null
+                    && allPceNodes.get(new NodeId(path.get(0).getSourceId())).getORNodeType()
+                        .equals(OpenroadmNodeType.DEGREE)) {
+                tpName = path.get(0).getSourceTP();
+            }
+        }
         String xname = path.get(0).getSourceId();
         TerminationPoint stp = new TerminationPointBuilder()
                 .setTpId(tpName).setTpNodeId(xname)
@@ -386,6 +402,15 @@ public class PcePathDescription {
 //            tpName = lastLink.getDestTP().getValue();
 //            LOG.info("PcePathDescription Line319 build AtoZ : lastlink ClientZ null, retrieve sourceTp = {}", tpName);
 //        }
+        if (tpName == null || tpName.isBlank()) {
+            // For the Cross-domain use-case we can have ROADM nodes for which we need to have the tp even if they are
+            // first or the last node of the path.
+            if (allPceNodes.get(new NodeId(lastLink.getDestId())) != null
+                    && allPceNodes.get(new NodeId(lastLink.getDestId())).getORNodeType()
+                        .equals(OpenroadmNodeType.DEGREE)) {
+                tpName = lastLink.getDestTP();
+            }
+        }
         xname = lastLink.getDestId();
         stp = new TerminationPointBuilder()
                 .setTpNodeId(xname).setTpId(tpName)
@@ -410,6 +435,15 @@ public class PcePathDescription {
 //        if (tpName == null || tpName.isBlank()) {
 //            tpName = pcelink.getSourceTP().getValue();
 //        }
+        if (tpName == null || tpName.isBlank()) {
+            // For the Cross-domain use-case we can have ROADM nodes for which we need to have the tp even if they are
+            // first or the last node of the path.
+            if (allPceNodes.get(new NodeId(pcelink.getSourceId())) != null
+                    && allPceNodes.get(new NodeId(pcelink.getSourceId())).getORNodeType()
+                        .equals(OpenroadmNodeType.DEGREE)) {
+                tpName = path.get(0).getDestTP();
+            }
+        }
         String xname = pcelink.getSourceId();
         TerminationPoint stp = new TerminationPointBuilder()
                 .setTpNodeId(xname).setTpId(tpName)
@@ -509,6 +543,15 @@ public class PcePathDescription {
 //        if (tpName == null || tpName.isBlank()) {
 //            tpName = lastLink.getDestTP().getValue();
 //        }
+        if (tpName == null || tpName.isBlank()) {
+            // For the Cross-domain use-case we can have ROADM nodes for which we need to have the tp even if they are
+            // first or the last node of the path.
+            if (allPceNodes.get(new NodeId(lastLink.getDestId())) != null
+                    && allPceNodes.get(new NodeId(lastLink.getDestId())).getORNodeType()
+                        .equals(OpenroadmNodeType.DEGREE)) {
+                tpName = lastLink.getDestTP();
+            }
+        }
         xname = lastLink.getDestId();
         stp = new TerminationPointBuilder()
                 .setTpNodeId(xname).setTpId(tpName).build();

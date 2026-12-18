@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
+
+import org.eclipse.jdt.annotation.Nullable;
 import org.opendaylight.mdsal.common.api.LogicalDatastoreType;
 import org.opendaylight.transportpce.common.StringConstants;
 import org.opendaylight.transportpce.common.network.NetworkTransactionService;
@@ -52,6 +54,8 @@ import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.co
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.node.OwnedNodeEdgePoint;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.node.OwnedNodeEdgePointBuilder;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.node.OwnedNodeEdgePointKey;
+import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.node.edge.point.MappedServiceInterfacePoint;
+import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.node.edge.point.MappedServiceInterfacePointKey;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.Link;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.LinkKey;
 import org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.Node;
@@ -536,6 +540,53 @@ public class TapiContext {
             LOG.debug("NEPs of node after creating map to be returned to the getTapiNode function = {}",
                 onepMap.size());
             return new NodeBuilder(node).setOwnedNodeEdgePoint(onepMap).build();
+        } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            LOG.error("Couldnt read node in topology", e);
+            return null;
+        }
+    }
+
+
+    public Uuid getTapiSip(Uuid nodeUuid, Uuid nepUuid) {
+        Uuid topoUuid = getTopoUuidFromNode(nodeUuid);
+        if (topoUuid == null) {
+            return null;
+        }
+        try {
+            Optional<Node> optNode =
+                this.networkTransactionService.read(
+                        LogicalDatastoreType.OPERATIONAL,
+                        DataObjectIdentifier.builder(Context.class)
+                            .augmentation(
+                                org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.Context1.class)
+                            .child(org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121
+                                    .context.TopologyContext.class)
+                            .child(Topology.class, new TopologyKey(topoUuid))
+                            .child(org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121
+                                        .topology.Node.class,
+                                    new NodeKey(nodeUuid))
+                            .build())
+                    .get();
+            if (optNode.isEmpty()) {
+                LOG.error(NODE_NOT_PRESENT);
+                return null;
+            }
+            Map<MappedServiceInterfacePointKey, MappedServiceInterfacePoint> sipMap = new HashMap<>();
+            Node node = optNode.orElseThrow();
+            if (!node.getOwnedNodeEdgePoint().values().stream().filter(nep -> nep.getUuid().equals(nepUuid)).toList()
+                    .isEmpty()) {
+                sipMap = node.getOwnedNodeEdgePoint().values().stream()
+                    .filter(nep -> nep.getUuid().equals(nepUuid)).toList()
+                    .iterator().next().getMappedServiceInterfacePoint();
+            }
+            if (sipMap != null && !sipMap.isEmpty()) {
+                return sipMap.entrySet().iterator().next().getKey().getServiceInterfacePointUuid();
+            }
+            return null;
+
         } catch (InterruptedException | ExecutionException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
