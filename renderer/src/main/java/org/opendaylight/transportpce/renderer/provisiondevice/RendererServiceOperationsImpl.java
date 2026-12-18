@@ -710,15 +710,33 @@ public class RendererServiceOperationsImpl implements RendererServiceOperations 
                 resultMessage(renderingResults));
             return false;
         }
+        List<Nodes> nodesListAZ = renderingResults.get(0).getOlmList();
+        List<Nodes> purgedNodesListAZ = new ArrayList<>();
+        if (nodesListAZ != null) {
+            for (Nodes entry : nodesListAZ) {
+                if (!entry.getNodeId().equals(StringConstants.SBI_TAPI_NODE)) {
+                    purgedNodesListAZ.add(entry);
+                }
+            }
+        }
+        List<Nodes> nodesListZA = renderingResults.get(1).getOlmList();
+        List<Nodes> purgedNodesListZA = new ArrayList<>();
+        if (nodesListZA != null) {
+            for (Nodes entry : nodesListZA) {
+                if (!entry.getNodeId().equals(StringConstants.SBI_TAPI_NODE)) {
+                    purgedNodesListZA.add(entry);
+                }
+            }
+        }
         // TODO:The existing openconfig renderer support is for a back to back XPDR usecase and there were no specific
         //      power up/down sequence recommended by NEC documentation for enabling/disabling datapath for XPDRs.
         //      We can look at enhancing this in a future update.
         List<OLMRenderingResult> olmRenderingResults = olmPowerSetup(
                 rollbackProcessor,
                 //olmPowerSetupInputAtoZ,
-                ModelMappingUtils.createServicePowerSetupInput(renderingResults.get(0).getOlmList(), input),
+                ModelMappingUtils.createServicePowerSetupInput(purgedNodesListAZ, input),
                 //olmPowerSetupInputZtoA
-                ModelMappingUtils.createServicePowerSetupInput(renderingResults.get(1).getOlmList(), input),
+                ModelMappingUtils.createServicePowerSetupInput(purgedNodesListZA, input),
                 isTempService);
         if (rollbackProcessor.rollbackAllIfNecessary() > 0 || renderingResults.isEmpty()) {
             sendNotifications(

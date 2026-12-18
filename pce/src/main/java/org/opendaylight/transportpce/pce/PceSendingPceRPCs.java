@@ -220,7 +220,8 @@ public class PceSendingPceRPCs {
         }
 
         LOG.info("PcePathDescription ...");
-        PcePathDescription description = new PcePathDescription(graph.getPathAtoZ(), nwAnalizer.getAllPceLinks(), rc);
+        PcePathDescription description = new PcePathDescription(graph.getPathAtoZ(), nwAnalizer.getAllPceLinks(),
+            nwAnalizer.getAllPceNodes(), rc);
         description.setAendOperationalMode(graph.getAendOperationalMode());
         description.setZendOperationalMode(graph.getZendOperationalMode());
         description.buildDescriptions();

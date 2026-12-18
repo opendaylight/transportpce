@@ -39,6 +39,7 @@ public final class StringConstants {
     public static final String T0_TAPI_MULTILAYER = "T0 - Tapi-Multi-layer Abstracted topology";
     public static final String T0_FULL_MULTILAYER = "T0 - Full Multi-layer topology";
     public static final String SBI_TAPI_TOPOLOGY = "SBI - Multi-layer - TAPI topology";
+    public static final String SBI_TAPI_NODE = "TAPI-SBI-ABS-NODE";
     public static final String ALIEN_XPDR_TAPI_TOPOLOGY = "Alien-Xponders - TAPI topology";
     // T0_MULTILAYER_UUID = "747c670e-7a07-3dab-b379-5b1cd17402a3"
     public static final Uuid T0_MULTILAYER_UUID = new Uuid(UUID.nameUUIDFromBytes(

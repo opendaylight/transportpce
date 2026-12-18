@@ -12,13 +12,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import org.opendaylight.mdsal.binding.api.DataBroker;
 import org.opendaylight.mdsal.binding.api.NotificationPublishService;
 import org.opendaylight.mdsal.binding.api.NotificationService.CompositeListener;
 import org.opendaylight.transportpce.common.OperationResult;
+import org.opendaylight.transportpce.common.network.NetworkTransactionService;
 import org.opendaylight.transportpce.pce.orchestrator.PceCrossDomainPathAggregator;
 import org.opendaylight.transportpce.servicehandler.ModelMappingUtils;
 import org.opendaylight.transportpce.servicehandler.ServiceInput;
 import org.opendaylight.transportpce.servicehandler.service.ServiceDataStoreOperations;
+import org.opendaylight.transportpce.tapi.openroadm.service.OpenRoadmServiceCopier;
+import org.opendaylight.transportpce.tapi.utils.TapiContext;
 import org.opendaylight.transportpce.tapisbi.listener.TapiSbiRendererNotificationHandler;
 import org.opendaylight.transportpce.tapisbi.renderer.TapiSbiRendererOperations;
 import org.opendaylight.yang.gen.v1.http.org.opendaylight.transportpce.pce.rev260910.PathComputationRequestOutputBuilder;
@@ -56,14 +60,23 @@ public class Pce2ndStepPCNotificationHandler {
     private ServiceDataStoreOperations serviceDataStoreOperations;
     private Map<Integer, ServiceInput> serviceInputMap = new HashMap<>();
     private NotificationPublishService notificationPublishService;
+    private DataBroker dataBroker;
+    private TapiContext tapiContext;
+    private NetworkTransactionService nts;
 
     public Pce2ndStepPCNotificationHandler(
             NotificationPublishService notificationPublishService,
             ServiceDataStoreOperations serviceDataStoreOperations,
-            TapiSbiRendererOperations tapiSbiRendererOperations) {
+            TapiSbiRendererOperations tapiSbiRendererOperations,
+            DataBroker dataBroker,
+            NetworkTransactionService networkTransactionService,
+            TapiContext tapiContext) {
         this.tapiSbiRendererOperations = tapiSbiRendererOperations;
         this.serviceDataStoreOperations = serviceDataStoreOperations;
         this.notificationPublishService = notificationPublishService;
+        this.dataBroker = dataBroker;
+        this.nts = networkTransactionService;
+        this.tapiContext = tapiContext;
     }
 
     public CompositeListener getCompositeListener() {
@@ -160,30 +173,39 @@ public class Pce2ndStepPCNotificationHandler {
                     } else {
                         LOG.info("Service of Id {} and Name  {} created in datastore !", serviceId,
                             serviceInputEntry.getValue().getServiceName());
-                    }
-                    if (!this.serviceDataStoreOperations
-                            .createServicePath(
-                                serviceInputEntry.getValue(),
-                                //pceResponse
-                                new PathComputationRequestOutputBuilder()
-                                    .setResponseParameters(
-                                        new ResponseParametersBuilder()
-                                            .setPathDescription(
-                                                new org.opendaylight.yang.gen.v1
+                        if (!this.serviceDataStoreOperations
+                                .createServicePath(
+                                    serviceInputEntry.getValue(),
+                                    //pceResponse
+                                    new PathComputationRequestOutputBuilder()
+                                        .setResponseParameters(
+                                            new ResponseParametersBuilder()
+                                                .setPathDescription(
+                                                    new org.opendaylight.yang.gen.v1
                                                         .http.org.transportpce.b.c._interface.service.types.rev260910
                                                             .response.parameters.sp.response.parameters
                                                                 .PathDescriptionBuilder(pathDescription)
-                                                    .build())
-                                            .build())
-                                    .build()
-                               )
-                            .isSuccess()) {
-                        LOG.error("Service Path for service {} not created in datastore!",
-                            entry.getKey().getCdServiceId());
-                    } else {
-                        LOG.info("Service Path for service {} created in datastore!",
-                            entry.getKey().getCdServiceId());
+                                                        .build())
+                                                .build())
+                                        .build()
+                                   )
+                                .isSuccess()) {
+                            LOG.error("Service Path for service {} not created in datastore!",
+                                entry.getKey().getCdServiceId());
+                        } else {
+                            LOG.info("Service Path for service {} created in datastore!",
+                                entry.getKey().getCdServiceId());
+                            OpenRoadmServiceCopier openRoadmServiceCopier = new OpenRoadmServiceCopier(
+                                dataBroker, nts, serviceDataStoreOperations, tapiContext);
+                            if (!openRoadmServiceCopier.copyToTapi(serviceInputEntry.getValue().getServiceName())) {
+                                LOG.info("Service {} copied to TAPI!", serviceInputEntry.getValue().getServiceName());
+                            } else {
+                                LOG.info("Failed to copy Service {} to TAPI!",
+                                    serviceInputEntry.getValue().getServiceName());
+                            }
+                        }
                     }
+
                 }
             }
         }

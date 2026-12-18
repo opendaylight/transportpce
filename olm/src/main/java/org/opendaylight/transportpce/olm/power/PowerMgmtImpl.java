@@ -234,7 +234,8 @@ public class PowerMgmtImpl implements PowerMgmt {
                     }
                     // TODO can it be return false rather than continue?
                     // in that case, mappingObjectOptional could be moved inside method getSpanLossTx()
-                    LOG.info("1Dest point is Degree {}", mappingObjectOptional.orElseThrow());
+                    LOG.info("1Dest point is Degree {} with supportingOTS = {}", mappingObjectOptional.orElseThrow(),
+                        mappingObjectOptional.orElseThrow().getSupportingOts());
                     BigDecimal spanLossTx = getSpanLossTx(mappingObjectOptional.orElseThrow().getSupportingOts(),
                         destTpId, nodeId, openroadmVersion.getIntValue());
 
@@ -381,6 +382,7 @@ public class PowerMgmtImpl implements PowerMgmt {
     }
 
     private BigDecimal getSpanLossTx(String supportingOts, String destTpId, String nodeId, Integer openroadmVersion) {
+        LOG.info("PowerManagementImpl.getSpanLossTx : suppoting OTS = {}", supportingOts);
         try {
             switch (openroadmVersion) {
                 case 1:

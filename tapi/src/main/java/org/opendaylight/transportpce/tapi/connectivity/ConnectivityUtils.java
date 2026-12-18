@@ -30,7 +30,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.opendaylight.mdsal.common.api.LogicalDatastoreType;
 import org.opendaylight.transportpce.common.InstanceIdentifiers;
-//import org.opendaylight.transportpce.common.StringConstants;
 import org.opendaylight.transportpce.common.Timeouts;
 import org.opendaylight.transportpce.common.fixedflex.GridConstant;
 import org.opendaylight.transportpce.common.fixedflex.GridUtils;
@@ -498,15 +497,11 @@ public final class ConnectivityUtils {
 
         Map<String, Uuid> nodeToTopoUuidMap = new HashMap<>();
         for (String node : xpdrNodelist) {
-            Uuid nodeUuid = new Uuid(UUID.nameUUIDFromBytes(
-                String.join("+", node, TapiConstants.XPDR).getBytes(StandardCharsets.UTF_8)).toString());
-            nodeToTopoUuidMap.put(node, tapiContext.getTopoUuidFromNode(nodeUuid));
+            nodeToTopoUuidMap.put(node, tapiContext.getTopoUuidFromNode(getNodeUuidFromName(node)));
         }
         Map<String, Uuid> rdmnodeToTopoUuidMap = new HashMap<>();
         for (String node : rdmNodelist) {
-            Uuid nodeUuid = new Uuid(UUID.nameUUIDFromBytes(
-                String.join("+", node, TapiConstants.PHTNC_MEDIA).getBytes(StandardCharsets.UTF_8)).toString());
-            rdmnodeToTopoUuidMap.put(node, tapiContext.getTopoUuidFromNode(nodeUuid));
+            rdmnodeToTopoUuidMap.put(node, tapiContext.getTopoUuidFromNode(getNodeUuidFromName(node)));
         }
         // TODO -> for 10GB eth and ODU services there are no ROADMs in path description as they use the OTU link,
         //  but for 100GB eth all is created at once. Check if the roadm list is empty to determine whether we need
@@ -581,8 +576,8 @@ public final class ConnectivityUtils {
                 // TODO: verify if this is correct
                 // - XC Connection OTSi between iODU and eODU of xpdr
                 // - Top connection in the ODU layer, between xpdr eODU ports (?)
-                if (openroadmNodeType.equals(OpenroadmNodeType.MUXPDR)
-                    || openroadmNodeType.equals(OpenroadmNodeType.SWITCH)) {
+                if (openroadmNodeType != null && (openroadmNodeType.equals(OpenroadmNodeType.MUXPDR)
+                    || openroadmNodeType.equals(OpenroadmNodeType.SWITCH))) {
                     connectionServMap.putAll(createXpdrCepsAndConnectionsOdu(xpdrNetworkTplist, xpdrNodelist,
                         nodeToTopoUuidMap));
                     this.topConnXpdrXpdrPhtn = null;
@@ -590,7 +585,7 @@ public final class ConnectivityUtils {
                 break;
             case ETH:
                 // Check if OC, OTU and ODU are created
-                if (openroadmNodeType.equals(OpenroadmNodeType.TPDR)) {
+                if (openroadmNodeType != null && openroadmNodeType.equals(OpenroadmNodeType.TPDR)) {
                     LOG.info("WDM ETH service");
                     connectionServMap.putAll(
                         createRoadmCepsAndConnections(
@@ -620,6 +615,9 @@ public final class ConnectivityUtils {
                 // - XC connection between iODU and eODU
                 // - Top connection between eODU ports
                 // - Top connection between DSR ports
+                if (openroadmNodeType == null) {
+                    break;
+                }
                 if (openroadmNodeType.equals(OpenroadmNodeType.SWITCH)) {
                     // - XC Connection OTSi between iODU and eODU of xpdr
                     // - Top connection in the ODU layer, between xpdr eODU ports (?)
@@ -694,6 +692,19 @@ public final class ConnectivityUtils {
 
         if (resourceType.equals(TapiConstants.TP)) {
             TerminationPoint tp = (TerminationPoint) atoz.getResource().getResource();
+            if (getUuidFromInput(tp.getTpId()) != null && getUuidFromInput(tp.getTpId()).getValue().equals(tp.getTpId())
+                    && getUuidFromInput(tp.getTpNodeId()) != null
+                    && getUuidFromInput(tp.getTpNodeId()).getValue().equals(tp.getTpNodeId())) {
+                // This is the case where TpId and TpNodeId are not a name but a Uuid.
+                org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.Node node = tapiContext
+                    .getTapiNode(tapiContext.getTopoUuidFromNode(new Uuid(tp.getTpNodeId())),
+                        new Uuid(tp.getTpNodeId()));
+                if (node != null && node.getName().get(new NameKey("Node Type")) != null
+                        && node.getName().get(new NameKey("Node Type")).getValue().contains("ROADM")) {
+                    return true;
+                }
+                return false;
+            }
             Node networkNode = topologyNodes.get(
                     new org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226
                             .networks.network.NodeKey(
@@ -814,7 +825,10 @@ public final class ConnectivityUtils {
             }
 
             case DEGREE -> {
-                LOG.debug("ROADM DEGREE node tp: {}", tp.getTpId());
+                LOG.info("ROADM DEGREE node {} tp: {}", networkNode, tp.getTpId());
+                // In the Cross-domain Use case we need to transpose the TpID which is the CTP ending the link,
+                // (DEGREE can be first or last node, and TP is retrieved from the end of the link CP to CTP link)
+                tpID = transposeFromCTPtoTTP(tpID);
                 if (isDegTTPType(networkNode, tpID)) {
                     idCollection.addRdmDegTp(String.join("+", supportingNodeId, tpID));
                     idCollection.addRdmNode(supportingNodeId);
@@ -1288,8 +1302,11 @@ public final class ConnectivityUtils {
 
     private OpenroadmNodeType getOpenroadmType(String nodeName) {
         LOG.info("Node name = {}", nodeName);
-        Uuid nodeUuid = new Uuid(UUID.nameUUIDFromBytes(
-            String.join("+",nodeName, TapiConstants.XPDR).getBytes(StandardCharsets.UTF_8)).toString());
+        // In the context of Cross-domain service, nodes to be considered are not only XPDR names : they can be Uuid for
+        // Tapi subservice, or ROADMs for OpenROADM subservices.
+        Uuid nodeUuid = getNodeUuidFromName(nodeName);
+        LOG.info("Node Uuid = {}", nodeUuid);
+        LOG.info("Its Topo Uuid = {}", this.tapiContext.getTopoUuidFromNode(nodeUuid));
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.Node tapiNode =
             this.tapiContext.getTapiNode(this.tapiContext.getTopoUuidFromNode(nodeUuid), nodeUuid);
         return tapiNode == null
@@ -1299,18 +1316,11 @@ public final class ConnectivityUtils {
 
     private Map<ConnectionKey, Connection> createXpdrCepsAndConnectionsEth(List<String> xpdrClientTplist,
             List<String> xpdrNodelist, Map<String, Uuid> xpdrNodeMap, Map<ConnectionKey, Connection> lowerConn) {
-        // TODO: do we need to create cross connection between iODU and eODU??
-        // add the lower connections of the previous steps for this kind of service
-        Map<LowerConnectionKey, LowerConnection> xcMap = new HashMap<>();
-        for (Connection lowConn: lowerConn.values()) {
-            LowerConnection conn = new LowerConnectionBuilder().setConnectionUuid(lowConn.getConnectionUuid()).build();
-            xcMap.put(conn.key(), conn);
-        }
-        xcMap.putAll(getLowerConnectionMap(TapiConstants.DSR));
+
         Map<org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.connectivity.rev221121
                 .cep.list.ConnectionEndPointKey, ConnectionEndPoint> cepMapDsr = new HashMap<>();
         // Create 1 cep per Xpdr in the CLIENT
-        // 1 top connection DSR between the CLIENT xpdrs
+        // And if it makes sense, 1 top connection DSR between the CLIENT xpdrs
         for (Map.Entry<String, Uuid> xpdr:xpdrNodeMap.entrySet()) {
             LOG.info("Creating ceps and xc for xpdr {}", xpdr);
             String spcXpdrClient =
@@ -1322,16 +1332,29 @@ public final class ConnectivityUtils {
                 TapiConstants.DSR, TapiConstants.XPDR, netCep1);
             cepMapDsr.put(netCep1.key(), netCep1);
         }
+        String xpdrTp1 = xpdrClientTplist.stream()
+            .filter(adp -> adp.contains(xpdrNodelist.get(0)))
+            .findFirst().orElseThrow();
+        String xpdrTp2 = xpdrClientTplist.stream()
+            .filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
+            .findFirst().orElseThrow();
+        if (xpdrTp1.equals(xpdrTp2) || lowerConn == null || lowerConn.isEmpty()) {
+            //This a case we encounter in CrossDomain use case : connections will be created through E2E service
+            return new HashMap<>();
+        }
+        // TODO: do we need to create cross connection between iODU and eODU??
+        // add the lower connections of the previous steps for this kind of service
+        Map<LowerConnectionKey, LowerConnection> xcMap = new HashMap<>();
+        for (Connection lowConn: lowerConn.values()) {
+            LowerConnection conn = new LowerConnectionBuilder().setConnectionUuid(lowConn.getConnectionUuid()).build();
+            xcMap.put(conn.key(), conn);
+        }
+        xcMap.putAll(getLowerConnectionMap(TapiConstants.DSR));
         // DSR top connection between edge xpdr CLIENT DSR
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.connectivity.rev221121
                 .connectivity.context.Connection connectionDsr =
             createTopConnection(
-                //spcXpdr1,
-                xpdrClientTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(0))).findFirst().orElseThrow(),
-                //spcXpdr2,
-                xpdrClientTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
-                    .findFirst().orElseThrow(),
-                cepMapDsr, TapiConstants.DSR, LayerProtocolName.DSR, xcMap, this.topConnXpdrXpdrPhtn);
+                xpdrTp1, xpdrTp2, cepMapDsr, TapiConstants.DSR, LayerProtocolName.DSR, xcMap, this.topConnXpdrXpdrPhtn);
         populateConnectionInConnectionVsService(serviceName, serviceUuid,
             connectionDsr.getName().entrySet().stream()
                 .filter(nm -> nm.getKey().equals(new NameKey("Connection name"))).findAny().orElseThrow()
@@ -1384,8 +1407,11 @@ public final class ConnectivityUtils {
 
         // DSR top connection between edge xpdr CLIENT DSR
         String xpdr1 = xpdrNodelist.get(0);
-        String spcXpdr1 = xpdrClientTplist.stream().filter(adp -> adp.contains(xpdr1)).findFirst().orElseThrow();
         String xpdr2 = xpdrNodelist.get(xpdrNodelist.size() - 1);
+        if (xpdr1.equals(xpdr2)) {
+            return new HashMap<>();
+        }
+        String spcXpdr1 = xpdrClientTplist.stream().filter(adp -> adp.contains(xpdr1)).findFirst().orElseThrow();
         String spcXpdr2 = xpdrClientTplist.stream().filter(adp -> adp.contains(xpdr2))
                 .findFirst().orElseThrow();
 
@@ -1492,25 +1518,24 @@ public final class ConnectivityUtils {
             updateXpdrNepPayloadStructure(spcXpdrNetwork, TapiConstants.OTSI_MC, 100.0, xpdr.getValue());
             updateXpdrNepPayloadStructure(spcXpdrNetwork, TapiConstants.PHTNC_MEDIA_OTS, 100.0, xpdr.getValue());
         }
-
+        String xpdrTp1 = xpdrNetworkTplist.stream()
+            .filter(adp -> adp.contains(xpdrNodelist.get(0)))
+            .findFirst().orElseThrow();
+        String xpdrTp2 = xpdrNetworkTplist.stream()
+            .filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
+            .findFirst().orElseThrow();
+        if (xpdrTp1.equals(xpdrTp2)) {
+            //This a case we encounter in CrossDomain use case : connections will be created through E2E service
+            return new HashMap<>();
+        }
         // ODU top connection between edge xpdr i_ODU
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.connectivity.rev221121
                 .connectivity.context.Connection connectionOdu =
             createTopConnection(
-                //spcXpdr1,
-                xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(0))).findFirst().orElseThrow(),
-                //spcXpdr2,
-                xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
-                    .findFirst().orElseThrow(),
-                cepMap1, TapiConstants.I_ODU,
+                xpdrTp1, xpdrTp2, cepMap1, TapiConstants.I_ODU,
                 LayerProtocolName.ODU, getLowerConnectionMap(TapiConstants.I_ODU),
                 // the iOTU between the same network ports, not the last iOTU created
-                findTopConnection(
-                    xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(0))).findFirst()
-                        .orElseThrow(),
-                    xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
-                        .findFirst().orElseThrow(),
-                    TapiConstants.I_OTU));
+                findTopConnection(xpdrTp1, xpdrTp2, TapiConstants.I_OTU));
         populateConnectionInConnectionVsService(serviceName, serviceUuid,
             connectionOdu.getName().entrySet().stream()
                 .filter(nm -> nm.getKey().equals(new NameKey("Connection name"))).findAny().orElseThrow()
@@ -1566,13 +1591,20 @@ public final class ConnectivityUtils {
 
         }
         // OTSi top connection between edge OTSI_MC Xpdr
+        String xpdrTp1 = xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(0)))
+            .findFirst().orElseThrow();
+        String xpdrTp2 = xpdrNetworkTplist.stream()
+            .filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
+            .findFirst().orElseThrow();
+        if (xpdrTp1.equals(xpdrTp2)) {
+            //This a case we encounter in CrossDomain use case : connections will be created through E2E service
+            return new HashMap<>();
+        }
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.connectivity.rev221121
                 .connectivity.context.Connection connection =
             createTopConnection(
-                String.join("-", xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(0)))
-                    .findFirst().orElseThrow(), slotFreqExtension),
-                String.join("-", xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist
-                    .get(xpdrNodelist.size() - 1))).findFirst().orElseThrow(), slotFreqExtension),
+                String.join("-", xpdrTp1, slotFreqExtension),
+                String.join("-", xpdrTp2, slotFreqExtension),
                 cepMap, TapiConstants.OTSI_MC, LayerProtocolName.PHOTONICMEDIA,
                 getLowerConnectionMap(TapiConstants.OTSI_MC), this.topConnRdmRdm);
         populateConnectionInConnectionVsService(serviceName, serviceUuid,
@@ -1591,12 +1623,7 @@ public final class ConnectivityUtils {
         // OTU top connection between edge xpdr i_OTU
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.connectivity.rev221121
                 .connectivity.context.Connection connectionOtu =
-            createTopConnection(
-                //spcXpdr1,
-                xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(0))).findFirst().orElseThrow(),
-                //spcXpdr2,
-                xpdrNetworkTplist.stream().filter(adp -> adp.contains(xpdrNodelist.get(xpdrNodelist.size() - 1)))
-                    .findFirst().orElseThrow(),
+            createTopConnection(xpdrTp1, xpdrTp2,
                 cepMapOTU, TapiConstants.I_OTU,
                 LayerProtocolName.DIGITALOTN, getLowerConnectionMap(TapiConstants.I_OTU),
                 this.topConnXpdrXpdrPhtn);
@@ -1785,7 +1812,8 @@ public final class ConnectivityUtils {
                 xcLowerMap.put(conn2.key(), conn2);
             }
         }
-        if (edgeRoadm1 == null || edgeRoadm2 == null || edgeRoadm1.isBlank() || edgeRoadm2.isBlank()) {
+        if (edgeRoadm1 == null || edgeRoadm2 == null || edgeRoadm1.isBlank() || edgeRoadm2.isBlank()
+                || edgeRoadm1.equals(edgeRoadm2)) {
             return new HashMap<>();
         }
         LOG.info("Create top connections between roadms {} - {}", edgeRoadm1, edgeRoadm2);
@@ -1834,6 +1862,9 @@ public final class ConnectivityUtils {
             String qual, LayerProtocolName topProtocol,
             Map<LowerConnectionKey, LowerConnection> xcMap,
             Connection additionalLowerConn) {
+        if (tp1.equals(tp2)) {
+            return null;
+        }
         // find cep for each AD MC of roadm 1 and 2
         String topConnName = String.join("+", "TOP", tp1, tp2, qual);
         LOG.debug("Create top connection, name = {}", topConnName);
@@ -1879,6 +1910,7 @@ public final class ConnectivityUtils {
             xcMap.putIfAbsent(new LowerConnectionKey(additionalLowerConn.getConnectionUuid()),
                 new LowerConnectionBuilder().setConnectionUuid(additionalLowerConn.getConnectionUuid()).build());
         }
+
         return new org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.connectivity.rev221121
                 .connectivity.context.ConnectionBuilder()
             .setUuid(new Uuid(UUID.nameUUIDFromBytes(topConnName.getBytes(StandardCharsets.UTF_8)).toString()))
@@ -2414,7 +2446,9 @@ public final class ConnectivityUtils {
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.common.rev221121.local._class.Name name =
             new org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.common.rev221121.local._class.NameBuilder()
                 .setValueName("OpenROADM info")
-                .setValue(String.join("-", serviceZEnd.getClli(), portZEnd.getPortDeviceName(), portZEnd.getPortName()))
+                .setValue(getUuidFromInput(portZEnd.getPortName()).getValue().equals(portZEnd.getPortName())
+                    ? portZEnd.getPortName()
+                    : String.join("-", serviceZEnd.getClli(), portZEnd.getPortDeviceName(), portZEnd.getPortName()))
                 .build();
         return endPointBuilder
             .setServiceInterfacePoint(new ServiceInterfacePointBuilder()
@@ -2477,7 +2511,9 @@ public final class ConnectivityUtils {
         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.common.rev221121.local._class.Name name =
             new org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.common.rev221121.local._class.NameBuilder()
                 .setValueName("OpenROADM info")
-                .setValue(String.join("-", serviceAEnd.getClli(), portAEnd.getPortDeviceName(), portAEnd.getPortName()))
+                .setValue(getUuidFromInput(portAEnd.getPortName()).getValue().equals(portAEnd.getPortName())
+                    ? portAEnd.getPortName()
+                    : String.join("-", serviceAEnd.getClli(), portAEnd.getPortDeviceName(), portAEnd.getPortName()))
                 .build();
         return endPointBuilder
             .setServiceInterfacePoint(new ServiceInterfacePointBuilder()
@@ -2510,15 +2546,24 @@ public final class ConnectivityUtils {
             org.opendaylight.yang.gen.v1.urn.ietf.params.xml.ns.yang.ietf.network.rev180226.networks.Network
                     openroadmTopo) {
 
+        ZToA firstElement =
+            mapztoa.values().stream().filter(ztoa -> ztoa.getId().equals("0")).findFirst().orElseThrow();
+        TerminationPoint tp = (TerminationPoint) firstElement.getResource().getResource();
+        Uuid sipUuid;
+        if (getUuidFromInput(tp.getTpId()) != null && getUuidFromInput(tp.getTpId()).getValue().equals(tp.getTpId())
+                && getUuidFromInput(tp.getTpNodeId()) != null
+                && getUuidFromInput(tp.getTpNodeId()).getValue().equals(tp.getTpNodeId())) {
+            // This is the case where TpId and TpNodeId are not a name but a Uuid.
+            sipUuid = tapiContext.getTapiSip(new Uuid(tp.getTpNodeId()), new Uuid(tp.getTpId()));
+            return sipUuid;
+        }
         Optional<OpenroadmNodeType> type = ztoaOpenRoadmType(mapztoa, serviceNodeId, openroadmTopo);
+        LOG.info("getSipIdFromZend Node {}; type = {}",serviceNodeId, type);
 
         if (type.isPresent() && Set.of(OpenroadmNodeType.DEGREE, OpenroadmNodeType.SRG).contains(type.orElseThrow())) {
             // Service from ROADM to ROADM
             // AddDrop-AddDrop ports --> MC layer SIPs
-            ZToA firstElement =
-                mapztoa.values().stream().filter(ztoa -> ztoa.getId().equals("0")).findFirst().orElseThrow();
-            TerminationPoint tp = (TerminationPoint) firstElement.getResource().getResource();
-            Uuid sipUuid = new Uuid(UUID.nameUUIDFromBytes(
+            sipUuid = new Uuid(UUID.nameUUIDFromBytes(
                 (String.join("+", "SIP", tp.getTpNodeId(), TapiConstants.MC, tp.getTpId()))
                     .getBytes(StandardCharsets.UTF_8)).toString());
             LOG.info("SIP name = {}", String.join("+", tp.getTpNodeId(), TapiConstants.MC, tp.getTpId()));
@@ -2532,9 +2577,7 @@ public final class ConnectivityUtils {
             return null;
         }
         // Service from XPDR to XPDR
-        ZToA firstElement;
-        TerminationPoint tp;
-        Uuid sipUuid;
+
         switch (serviceFormat) {
             case ODU:
                 firstElement =
@@ -2591,16 +2634,26 @@ public final class ConnectivityUtils {
         LOG.info("ServiceNode = {} and ServiceFormat = {}", serviceNodeId, serviceFormat.getName());
         LOG.info("Map a to z = {}", mapatoz);
 
+        AToZ firstElement =
+            mapatoz.values().stream().filter(atoz -> atoz.getId().equals("0")).findFirst().orElseThrow();
+        TerminationPoint tp = (TerminationPoint) firstElement.getResource().getResource();
+        Uuid sipUuid;
+        if (getUuidFromInput(tp.getTpId()) != null && getUuidFromInput(tp.getTpId()).getValue().equals(tp.getTpId())
+                && getUuidFromInput(tp.getTpNodeId()) != null
+                && getUuidFromInput(tp.getTpNodeId()).getValue().equals(tp.getTpNodeId())) {
+            // This is the case where TpId and TpNodeId are not a name but a Uuid.
+            sipUuid = tapiContext.getTapiSip(new Uuid(tp.getTpNodeId()), new Uuid(tp.getTpId()));
+            return sipUuid;
+        }
         Optional<OpenroadmNodeType> type = atozOpenRoadmType(mapatoz, serviceNodeId, openroadmTopo);
+        LOG.info("getSipIdFromAend Node {}; type = {}",serviceNodeId, type);
 
         if (type.isPresent() && Set.of(OpenroadmNodeType.DEGREE, OpenroadmNodeType.SRG).contains(type.orElseThrow())) {
             // Service from ROADM to ROADM
             // AddDrop-AddDrop ports --> MC layer SIPs
-            AToZ firstElement =
-                mapatoz.values().stream().filter(atoz -> atoz.getId().equals("0")).findFirst().orElseThrow();
             LOG.info("First element of service path = {}", firstElement.getResource().getResource());
-            TerminationPoint tp = (TerminationPoint) firstElement.getResource().getResource();
-            Uuid sipUuid = new Uuid(UUID.nameUUIDFromBytes(
+
+            sipUuid = new Uuid(UUID.nameUUIDFromBytes(
                 (String.join("+", "SIP", tp.getTpNodeId(), TapiConstants.MC, tp.getTpId()))
                     .getBytes(StandardCharsets.UTF_8)).toString());
             LOG.info("ROADM SIP name = {}",
@@ -2614,9 +2667,7 @@ public final class ConnectivityUtils {
             return null;
         }
         // Service from XPDR to XPDR
-        AToZ firstElement;
-        TerminationPoint tp;
-        Uuid sipUuid;
+
         switch (serviceFormat) {
             case ODU:
                 firstElement =
@@ -2650,7 +2701,7 @@ public final class ConnectivityUtils {
                     (String.join("+", "SIP", tp.getTpNodeId(), TapiConstants.DSR, tp.getTpId()))
                         .getBytes(StandardCharsets.UTF_8)).toString());
                 LOG.info("DSR XPDR SIP name = {}",
-                    String.join("+", tp.getTpNodeId(), TapiConstants.DSR, tp.getTpId()));
+                    String.join("+", "SIP", tp.getTpNodeId(), TapiConstants.DSR, tp.getTpId()));
                 break;
             default:
                 sipUuid = null;
@@ -3193,6 +3244,7 @@ public final class ConnectivityUtils {
     }
 
     private OpenroadmNodeType getOpenRoadmNodeType(Map<String, Uuid> xpdrNodeMap) {
+        LOG.info("CU:getOpenRoadmNodeType retrieve node type from Map<NodeName, TopoUuid> = {}", xpdrNodeMap);
         List<OpenroadmNodeType> openroadmNodeTypeList = new ArrayList<>();
         for (Map.Entry<String, Uuid> xpdr:xpdrNodeMap.entrySet()) {
             DataObjectIdentifier<org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121
@@ -3204,9 +3256,10 @@ public final class ConnectivityUtils {
                         org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.Node.class,
                         new NodeKey(
                             //nodeUUID
-                            new Uuid(UUID.nameUUIDFromBytes(
-                                (String.join("+",xpdr.getKey(), TapiConstants.XPDR))
-                                    .getBytes(StandardCharsets.UTF_8)).toString())))
+                            getNodeUuidFromName(xpdr.getKey())))
+//                            new Uuid(UUID.nameUUIDFromBytes(
+//                                (String.join("+",xpdr.getKey(), TapiConstants.XPDR))
+//                                    .getBytes(StandardCharsets.UTF_8)).toString())))
                     .build();
             try {
                 Optional<org.opendaylight.yang.gen.v1.urn.onf.otcc.yang.tapi.topology.rev221121.topology.Node> optNode =
@@ -3231,7 +3284,7 @@ public final class ConnectivityUtils {
         if (openroadmNodeTypeList.size() == 1) {
             return openroadmNodeTypeList.get(0);
         }
-        LOG.error("More than one xpdr type. List = {}", openroadmNodeTypeList);
+        LOG.error("No or More than one xpdr type. List = {}", openroadmNodeTypeList);
         return null;
     }
 
@@ -3288,6 +3341,26 @@ public final class ConnectivityUtils {
         LOG.debug("Unable to determine OpenroadmNodeType for AtoZ service node: {}", serviceNodeId);
 
         return Optional.empty();
+    }
+
+    private Uuid getNodeUuidFromName(String nodeName) {
+        Uuid nodeUuid;
+        if (getUuidFromInput(nodeName).getValue().equals(nodeName)) {
+            nodeUuid = new Uuid(nodeName);
+        } else if (nodeName.contains("-DEG")) {
+            nodeUuid = new Uuid(UUID.nameUUIDFromBytes(String.join("+",
+               nodeName.split("-DEG")[0], TapiConstants.PHTNC_MEDIA).getBytes(StandardCharsets.UTF_8)).toString());
+        } else if (nodeName.contains("-SRG")) {
+            nodeUuid = new Uuid(UUID.nameUUIDFromBytes(String.join("+",
+               nodeName.split("-SRG")[0], TapiConstants.PHTNC_MEDIA).getBytes(StandardCharsets.UTF_8)).toString());
+        } else if (nodeName.contains("ROADM")) {
+            nodeUuid = new Uuid(UUID.nameUUIDFromBytes(String.join("+",
+                nodeName, TapiConstants.PHTNC_MEDIA).getBytes(StandardCharsets.UTF_8)).toString());
+        } else {
+            nodeUuid = new Uuid(UUID.nameUUIDFromBytes(
+                String.join("+",nodeName, TapiConstants.XPDR).getBytes(StandardCharsets.UTF_8)).toString());
+        }
+        return nodeUuid;
     }
 
     private Optional<OpenroadmNodeType> ztoaOpenRoadmType(
@@ -3387,4 +3460,12 @@ public final class ConnectivityUtils {
         }
         return Optional.empty();
     }
+
+    private String transposeFromCTPtoTTP(String tpId) {
+        if (tpId != null && tpId.contains("CTP")) {
+            return tpId.replace("CTP", "TTP");
+        }
+        return tpId;
+    }
+
 }
