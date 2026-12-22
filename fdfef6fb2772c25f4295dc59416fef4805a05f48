@@ -1,4 +1,22 @@
 {
   "pushCert": "certificate version 0.1\npusher 5FBDF9B9314FAD71 1797924028 +0100\npushee ssh://git.opendaylight.org:29418/transportpce\nnonce 1797924028-13B1DEE9D95388AFC76B8BF93A4C6D8039E21F35\n\n0000000000000000000000000000000000000000 fdfef6fb2772c25f4295dc59416fef4805a05f48 refs/for/master\n-----BEGIN PGP SIGNATURE-----\n\niQJPBAABCAA5FiEEIKU9c2lqXpTzMWXlX735uTFPrXEFAmsqJLwbFIAAAAAABAAO\nbWFudTIsMi41KzEuMTIsMCwzAAoJEF+9+bkxT61xaOUP/A9cFnn3h28TNY17uDlw\nrxmZdFgqOSiSDd0BO4Vj2joXjZ9VySvNDGbE+1dxzVMbX4DXEdU23sz65S0hvO95\nk9HEtn90hHiDukchi3XJ9SLpdmqgE76qmAVBmjmLG3TPo3z/5NLb57ZrivZABwti\nos34/DQSaZ6qAXrlzqww4VVy2qvYTsFWQ6oLcWjkPjhUhCWS+dZ3tVMUW+KWLUMN\nnrukpDeakuXbj0dGqKmdmC4pMPH6Kr/L7pihDeoICEMH9IchDI99+cb1l6Bskn7n\ns6OM8AVKjXsVSe5QZikhJuGyu20cOE4r6/zDp83kTrEC3l7pw3hUiEiQ1XZpv/Ey\nFIsAcbfVjwyYWNcF7PsUjJg25L7sOO/KRdzXSaQu+NOTo0Ck70PG97M9+mot2tTF\npuWUe0avdRP7ZgMLrpcCqlUTQeUv6KiFyj9Q9KPQQT4NVVRNDSQv5/wZhRw0YczU\nfK9wsrgTxpFofvbicjAzIYLpnTu7CmzAEhDQ6CQc6PO8cJcTKge4HlHI2dHpsbKu\npd4yrKjVGs4DPi5CzPpbWFRnD1xHWyntwVHv1fgUBYDXNAndOppqIU45l43xiJuP\nt/pJTfc1AbYPmw158fPY1acxGeaz0mzB8/2yqdNdP669I9wmfS6ymCz6csSsmT0K\ntbeTP6PH6sf5vZW3ofMaJCA8\n\u003d8ikS\n-----END PGP SIGNATURE-----\n",
-  "comments": []
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e6ae7d49_6a379139",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 9231
+      },
+      "writtenOn": "2026-12-22T11:57:43Z",
+      "side": 1,
+      "message": "recheck",
+      "revId": "fdfef6fb2772c25f4295dc59416fef4805a05f48",
+      "serverId": "7fc14799-209e-464c-9743-7a06c2c21a81"
+    }
+  ]
 }
